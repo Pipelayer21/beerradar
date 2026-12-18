@@ -5,12 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>ПивоРадар — поиск дешёвого пива рядом</title>
 <script src="https://cdn.tailwindcss.com"></script>
-<!-- Вставьте бесплатный API-ключ с developer.tech.yandex.ru -->
-<script src="https://api-maps.yandex.ru/2.1/?lang=ru_RU&apikey=ВАШ_API_КЛЮЧ" type="text/javascript"></script>
+<!-- Leaflet (OpenStreetMap) — без API-ключа -->
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
 <style>
 body { background-color: #09090b; color: #f4f4f5; }
 .modal-backdrop { background: rgba(0, 0, 0, 0.78); backdrop-filter: blur(4px); }
-#map { width: 100%; height: 380px; border-radius: 0.75rem; overflow: hidden; }
+#map { width: 100%; height: 380px; border-radius: 0.75rem; overflow: hidden; z-index: 1; }
+.leaflet-container { background: #18181b; font-family: inherit; }
 </style>
 </head>
 <body class="min-h-screen flex flex-col">
@@ -66,7 +68,7 @@ body { background-color: #09090b; color: #f4f4f5; }
 <section class="bg-zinc-900/70 border border-zinc-800 rounded-2xl p-4 space-y-4">
 <div class="flex flex-wrap items-center justify-between gap-3">
 <div>
-<h2 class="text-base font-semibold text-zinc-100">Карта магазинов</h2>
+<h2 class="text-base font-semibold text-zinc-100">Карта магазинов (OpenStreetMap)</h2>
 <p id="statsLine" class="text-xs text-zinc-400 mt-0.5">Загрузка данных...</p>
 </div>
 
@@ -249,25 +251,16 @@ let currentFilter = 'all';
 let currentSort = 'price';
 let allStores = [];
 
-let ymap = null;
-let storePlacemarks = {};
+let leafMap = null;
+let mapLayerGroup = null;
+let storeMarkers = {};
 const memoryStorage = {};
 
-// Безопасная работа с localStorage (защита от приватного режима Safari/WebView)
 function safeGetStorage(key) {
-try {
-return localStorage.getItem(key);
-} catch {
-return memoryStorage[key] || null;
+try { return localStorage.getItem(key); } catch { return memoryStorage[key] || null; }
 }
-}
-
 function safeSetStorage(key, value) {
-try {
-localStorage.setItem(key, value);
-} catch {
-memoryStorage[key] = value;
-}
+try { localStorage.setItem(key, value); } catch { memoryStorage[key] = value; }
 }
 
 // ---------------- АНАЛИТИКА И АДМИНКА ----------------
@@ -310,15 +303,14 @@ radius: currentRadius
 });
 if (recent.length > 15) recent.pop();
 
-const updated = {
+safeSetStorage('pivoradar_stats', JSON.stringify({
 uniqueIds: Array.from(uniqueIds),
 totalSessions,
 todayKey,
 todayVisits,
 radiusLog,
 recent
-};
-safeSetStorage('pivoradar_stats', JSON.stringify(updated));
+}));
 renderAdminStats();
 }
 
@@ -334,8 +326,7 @@ document.getElementById('statTodayVisits').textContent = stats.todayVisits || 0;
 document.getElementById('statTotalSessions').textContent = stats.totalSessions || 0;
 document.getElementById('statAvgRadius').textContent = ${avgR} км`;
 
-const list = document.getElementById('statRecentVisits');
-list.innerHTML = (stats.recent || []).map(item => &lt;li class="flex justify-between border-b border-zinc-800/60 pb-1"&gt; &lt;span class="font-mono text-zinc-400"&gt;${item.id}</span>
+document.getElementById('statRecentVisits').innerHTML = (stats.recent || []).map(item => &lt;li class="flex justify-between border-b border-zinc-800/60 pb-1"&gt; &lt;span class="font-mono text-zinc-400"&gt;${item.id}</span>
 <span>Радиус {item.date} ${item.time}&lt;/span&gt; &lt;/li&gt;).join('') || '<li class="text-zinc-500">Пока нет записей</li>';
 }
 
@@ -380,90 +371,81 @@ prices
 }
 }
 
-// ---------------- ЯНДЕКС КАРТЫ 2.1 ----------------
-function initYandexMap() {
+// ---------------- LEAFLET + OPENSTREETMAP ----------------
+function initLeafletMap() {
 const mapEl = document.getElementById('map');
-
-if (typeof ymaps === 'undefined') {
-mapEl.innerHTML = &lt;div class="flex flex-col items-center justify-center h-full bg-zinc-950 text-zinc-300 p-6 text-center rounded-xl border border-zinc-800"&gt; &lt;p class="text-amber-400 font-semibold mb-2"&gt;Яндекс Карта не загрузилась&lt;/p&gt; &lt;p class="text-sm text-zinc-400 max-w-md mb-4"&gt; Вставьте бесплатный API-ключ из &lt;b&gt;developer.tech.yandex.ru&lt;/b&gt; в тег &lt;code&gt;&lt;script&gt;&lt;/code&gt; в &lt;code&gt;&lt;head&gt;&lt;/code&gt; вместо &lt;code&gt;ВАШ_API_КЛЮЧ&lt;/code&gt; и обновите страницу. &lt;/p&gt; &lt;button onclick="location.reload()" class="px-4 py-2 bg-amber-500 hover:bg-amber-400 text-zinc-950 font-semibold rounded-lg text-sm transition"&gt; Повторить попытку &lt;/button&gt; &lt;/div&gt;;
+if (typeof L === 'undefined') {
+mapEl.innerHTML = &lt;div class="flex flex-col items-center justify-center h-full bg-zinc-950 text-zinc-300 p-6 text-center rounded-xl border border-zinc-800"&gt; &lt;p class="text-amber-400 font-semibold mb-2"&gt;Карта не загрузилась&lt;/p&gt; &lt;p class="text-sm text-zinc-400 mb-4"&gt;Проверьте подключение к интернету и обновите страницу.&lt;/p&gt; &lt;button onclick="location.reload()" class="px-4 py-2 bg-amber-500 hover:bg-amber-400 text-zinc-950 font-semibold rounded-lg text-sm"&gt;Повторить&lt;/button&gt; &lt;/div&gt;;
 return;
 }
 
-ymaps.ready(() => {
-ymap = new ymaps.Map('map', {
-center: [userLocation.lat, userLocation.lng],
-zoom: 12,
-controls: ['zoomControl', 'fullscreenControl']
-});
+leafMap = L.map('map', { zoomControl: true }).setView([userLocation.lat, userLocation.lng], 12);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+maxZoom: 19,
+attribution: '© OpenStreetMap contributors'
+}).addTo(leafMap);
+
+mapLayerGroup = L.layerGroup().addTo(leafMap);
 updateMapObjects();
-});
 }
 
 function updateMapObjects() {
-if (!ymap || typeof ymaps === 'undefined') return;
+if (!leafMap || !mapLayerGroup) return;
 
-ymap.geoObjects.removeAll();
-storePlacemarks = {};
+mapLayerGroup.clearLayers();
+storeMarkers = {};
 
 if (userAccuracy && userAccuracy > 0) {
-const accuracyCircle = new ymaps.Circle(
-[[userLocation.lat, userLocation.lng], userAccuracy],
-{ hintContent: Точность GPS: ~${Math.round(userAccuracy)} м` },
-{ fillColor: '#38bdf822', strokeColor: '#38bdf888', strokeWidth: 1 }
-);
-ymap.geoObjects.add(accuracyCircle);
+L.circle([userLocation.lat, userLocation.lng], {
+radius: userAccuracy,
+color: '#38bdf8',
+weight: 1,
+fillColor: '#38bdf8',
+fillOpacity: 0.14
+}).addTo(mapLayerGroup);
 }
 
-const radiusCircle = new ymaps.Circle(
-[[userLocation.lat, userLocation.lng], currentRadius * 1000],
-{ hintContent: Радиус поиска: ${currentRadius} км` },
-{ fillColor: '#f59e0b1a', strokeColor: '#f59e0b', strokeOpacity: 0.75, strokeWidth: 2 }
-);
-ymap.geoObjects.add(radiusCircle);
+const radiusCircle = L.circle([userLocation.lat, userLocation.lng], {
+radius: currentRadius * 1000,
+color: '#f59e0b',
+weight: 2,
+fillColor: '#f59e0b',
+fillOpacity: 0.1
+}).addTo(mapLayerGroup);
 
-const userPlacemark = new ymaps.Placemark(
-[userLocation.lat, userLocation.lng],
-{
-balloonContentHeader: '<b>Вы здесь</b>',
-balloonContentBody: Радиус поиска: &lt;b&gt;${currentRadius} км</b>`
-},
-{ preset: 'islands#blueCircleDotIconWithCaption' }
-);
-ymap.geoObjects.add(userPlacemark);
+L.circleMarker([userLocation.lat, userLocation.lng], {
+radius: 8,
+color: '#ffffff',
+weight: 2,
+fillColor: '#3b82f6',
+fillOpacity: 1
+}).bindPopup(<b&gt;Вы здесь&lt;/b&gt;&lt;br&gt;Радиус поиска:${currentRadius} км`).addTo(mapLayerGroup);
 
 const storesInRadius = allStores.filter(s => s.distance <= currentRadius);
 storesInRadius.forEach(store => {
 const minPrice = Math.min(...store.prices.map(p => p.price));
-const pm = new ymaps.Placemark(
-[store.lat, store.lng],
-{
-balloonContentHeader: <b&gt;${store.name}</b>, balloonContentBody:
-<div style="font-size:13px; line-height:1.45;">
-<div>${store.address}&lt;/div&gt; &lt;div&gt;Расстояние: &lt;b&gt;${store.distance.toFixed(1)} км</b></div>
-<div>Мин. цена пива: <b style="color:#d97706">${minPrice} ₽&lt;/b&gt;&lt;/div&gt; &lt;/div&gt;
-},
-{ preset: 'islands#orangeDotIcon' }
-);
-storePlacemarks[store.id] = pm;
-ymap.geoObjects.add(pm);
+const marker = L.circleMarker([store.lat, store.lng], {
+radius: 7,
+color: '#18181b',
+weight: 1.5,
+fillColor: '#f59e0b',
+fillOpacity: 0.95
+}).bindPopup(&lt;div style="color:#18181b; font-size:13px; line-height:1.4;"&gt; &lt;b&gt;${store.name}</b><br>
+${store.address}&lt;br&gt; Расстояние: &lt;b&gt;${store.distance.toFixed(1)} км</b><br>
+Мин. цена пива: <b>${minPrice} ₽&lt;/b&gt; &lt;/div&gt;).addTo(mapLayerGroup);
+storeMarkers[store.id] = marker;
 });
 
-const bounds = radiusCircle.geometry.getBounds();
-if (bounds) {
-ymap.setBounds(bounds, { checkZoomRange: true, zoomMargin: 28 }).catch(() => {});
-}
+leafMap.fitBounds(radiusCircle.getBounds(), { padding: [24, 24] });
 }
 
 function focusStoreOnMap(storeId, lat, lng) {
 closeModal('beerModal');
 document.getElementById('map').scrollIntoView({ behavior: 'smooth', block: 'center' });
-if (!ymap) return;
-ymap.setCenter([lat, lng], 15, { duration: 400 })
-.then(() => {
-const pm = storePlacemarks[storeId];
-if (pm) pm.balloon.open();
-})
-.catch(() => {});
+if (!leafMap) return;
+leafMap.setView([lat, lng], 15, { animate: true });
+const m = storeMarkers[storeId];
+if (m) setTimeout(() => m.openPopup(), 250);
 }
 
 // ---------------- РЕНДЕР КАРТОЧЕК ----------------
@@ -490,7 +472,6 @@ return { store: st, price: p ? p.price : b.basePrice };
 
 const best = offers[0];
 const avg = Math.round(offers.reduce((acc, o) => acc + o.price, 0) / offers.length);
-
 return { ...b, bestPrice: best.price, bestStore: best.store, avgPrice: avg, offers };
 });
 
@@ -542,7 +523,6 @@ if (!el) return;
 el.classList.remove('hidden');
 el.classList.add('flex');
 }
-
 function closeModal(id) {
 const el = document.getElementById(id);
 if (!el) return;
@@ -626,7 +606,6 @@ bannerEl.classList.add('border-red-500/40');
 );
 }
 
-// ---------------- АВТОРИЗАЦИЯ АДМИНА ----------------
 function handleAdminLogin() {
 const login = document.getElementById('adminLoginInput').value.trim();
 const pass = document.getElementById('adminPassInput').value.trim();
@@ -640,7 +619,6 @@ document.getElementById('adminError').classList.remove('hidden');
 }
 }
 
-// ---------------- ИНИЦИАЛИЗАЦИЯ СОБЫТИЙ ----------------
 function updateActiveButtons() {
 document.querySelectorAll('.radius-btn').forEach(btn => {
 const active = Number(btn.dataset.radius) === currentRadius;
@@ -655,7 +633,7 @@ updateActiveButtons();
 generateStores();
 renderBeers();
 renderSnacks();
-initYandexMap();
+initLeafletMap();
 trackVisit();
 
 if (navigator.permissions && navigator.permissions.query) {
@@ -703,15 +681,10 @@ document.getElementById('geoBtn').addEventListener('click', requestGeolocation);
 document.getElementById('geoAllowBtn').addEventListener('click', requestGeolocation);
 document.getElementById('geoHelpBtn').addEventListener('click', () => openModal('geoHelpModal'));
 
-// Админка
 document.getElementById('openAdminBtn').addEventListener('click', () => openModal('adminModal'));
 document.getElementById('adminSubmitBtn').addEventListener('click', handleAdminLogin);
-document.getElementById('adminLoginInput').addEventListener('keydown', e => {
-if (e.key === 'Enter') handleAdminLogin();
-});
-document.getElementById('adminPassInput').addEventListener('keydown', e => {
-if (e.key === 'Enter') handleAdminLogin();
-});
+document.getElementById('adminLoginInput').addEventListener('keydown', e => { if (e.key === 'Enter') handleAdminLogin(); });
+document.getElementById('adminPassInput').addEventListener('keydown', e => { if (e.key === 'Enter') handleAdminLogin(); });
 
 document.getElementById('simulateUserBtn').addEventListener('click', () => trackVisit(true));
 document.getElementById('adminLogoutBtn').addEventListener('click', () => {
@@ -720,7 +693,6 @@ document.getElementById('adminLoginView').classList.remove('hidden');
 document.getElementById('adminPassInput').value = '';
 });
 
-// Закрытие модалок по крестику, фону и Esc
 document.querySelectorAll('.close-modal').forEach(btn => {
 btn.addEventListener('click', () => closeModal(btn.dataset.close));
 });
