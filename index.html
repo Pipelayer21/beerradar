@@ -1,1022 +1,685 @@
 <!DOCTYPE html>
-<html lang="ru" class="dark">
+<html lang="ru">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>ПивоРадар — Поиск самого дешевого пива рядом</title>
-<!-- Tailwind CSS -->
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>ПивоРадар — поиск дешёвого пива рядом</title>
 <script src="https://cdn.tailwindcss.com"></script>
-<script>
-tailwind.config = {
-darkMode: 'class',
-theme: {
-extend: {
-fontFamily: {
-sans: ['Inter', 'system-ui', 'sans-serif'],
-},
-colors: {
-amber: {
-350: '#fbbf24',
-450: '#f59e0b',
-550: '#d97706',
-},
-obsidian: {
-950: '#09090b',
-900: '#121215',
-850: '#18181c',
-800: '#202026',
-}
-},
-boxShadow: {
-'amber-glow': '0 0 25px -5px rgba(245, 158, 11, 0.25)',
-}
-}
-}
-}
-</script>
-<!-- Google Fonts: Inter -->
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-<!-- Leaflet CSS & JS -->
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-<!-- Lucide Icons -->
-<script src="https://unpkg.com/lucide@latest"></script>
+<!-- Вставьте бесплатный API-ключ с developer.tech.yandex.ru -->
+<script src="https://api-maps.yandex.ru/2.1/?lang=ru_RU&apikey=ВАШ_API_КЛЮЧ" type="text/javascript"></script>
 <style>
-body {
-background-color: #09090b;
-color: #f4f4f5;
-font-family: 'Inter', system-ui, sans-serif;
-overflow-x: hidden;
-}
-/* Custom Scrollbar */
-::-webkit-scrollbar { width: 8px; height: 8px; }
-::-webkit-scrollbar-track { background: #121215; }
-::-webkit-scrollbar-thumb { background: #2d2d35; border-radius: 4px; }
-::-webkit-scrollbar-thumb:hover { background: #f59e0b; }
-
-/* Leaflet Dark Map Customization */
-.leaflet-container {
-background: #121215 !important;
-font-family: 'Inter', sans-serif !important;
-}
-.leaflet-popup-content-wrapper {
-background: #18181c !important;
-color: #f4f4f5 !important;
-border: 1px solid rgba(245, 158, 11, 0.35);
-border-radius: 14px !important;
-box-shadow: 0 10px 30px rgba(0, 0, 0, 0.65) !important;
-}
-.leaflet-popup-tip {
-background: #18181c !important;
-border-left: 1px solid rgba(245, 158, 11, 0.35);
-border-bottom: 1px solid rgba(245, 158, 11, 0.35);
-}
-.leaflet-control-zoom a {
-background-color: #18181c !important;
-color: #fbbf24 !important;
-border-color: #2d2d35 !important;
-}
-.leaflet-control-zoom a:hover {
-background-color: #27272e !important;
-}
-
-/* Animations */
-@keyframes pulse-ring {
-0% { transform: scale(0.8); opacity: 0.9; }
-100% { transform: scale(2.4); opacity: 0; }
-}
-.user-pulse::before {
-content: '';
-position: absolute;
-inset: -6px;
-border-radius: 9999px;
-border: 2px solid #f59e0b;
-animation: pulse-ring 2s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
-}
-.card-hover {
-transition: transform 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
-}
-.card-hover:hover {
-transform: translateY(-3px);
-border-color: rgba(245, 158, 11, 0.45);
-box-shadow: 0 12px 32px -10px rgba(245, 158, 11, 0.18);
-}
-.modal-enter {
-animation: modalFadeIn 0.22s ease-out forwards;
-}
-@keyframes modalFadeIn {
-from { opacity: 0; transform: scale(0.96) translateY(8px); }
-to { opacity: 1; transform: scale(1) translateY(0); }
-}
-.glass {
-background: rgba(24, 24, 28, 0.78);
-backdrop-filter: blur(12px);
--webkit-backdrop-filter: blur(12px);
-}
+body { background-color: #09090b; color: #f4f4f5; }
+.modal-backdrop { background: rgba(0, 0, 0, 0.78); backdrop-filter: blur(4px); }
+#map { width: 100%; height: 380px; border-radius: 0.75rem; overflow: hidden; }
 </style>
 </head>
-<body class="min-h-screen flex flex-col selection:bg-amber-500/30 selection:text-amber-200">
+<body class="min-h-screen flex flex-col">
 
-<!-- Header -->
-<header class="sticky top-0 z-40 glass border-b border-zinc-800/80">
-<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
-<!-- Brand -->
-<a href="#" class="flex items-center gap-2.5 group">
-<div class="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-400 to-amber-600 flex items-center justify-center shadow-lg shadow-amber-500/20 group-hover:scale-105 transition-transform">
-<i data-lucide="beer" class="w-5 h-5 text-zinc-950 stroke-[2.5]"></i>
-</div>
+<!-- Шапка -->
+<header class="border-b border-zinc-800 bg-zinc-950/90 sticky top-0 z-30 backdrop-blur">
+<div class="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
+<div class="flex items-center gap-2.5">
+<span class="text-2xl">🍺</span>
 <div>
-<div class="font-black text-lg leading-none tracking-tight">
-Пиво<span class="text-amber-400">Радар</span>
+<h1 class="text-lg font-bold tracking-tight text-amber-400 leading-none">ПивоРадар</h1>
+<p class="text-[11px] text-zinc-400 mt-0.5">Поиск самых выгодных цен рядом</p>
 </div>
-<div class="text-[11px] text-zinc-400 font-medium mt-0.5">Мониторинг цен рядом</div>
 </div>
-</a>
 
-<!-- Desktop Nav -->
-<nav class="hidden md:flex items-center gap-6 text-sm font-medium text-zinc-300">
-<a href="#radar-section" class="hover:text-amber-400 transition-colors">Карта и радар</a>
-<a href="#beers-section" class="hover:text-amber-400 transition-colors">Топ-10 сортов</a>
-<a href="#snacks-section" class="hover:text-amber-400 transition-colors">Закуски к пиву</a>
-</nav>
-
-<!-- Geolocation Action -->
 <div class="flex items-center gap-2">
-<button id="headerLocateBtn" class="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 text-xs sm:text-sm font-semibold transition-all active:scale-95">
-<i data-lucide="crosshair" class="w-4 h-4"></i>
-<span class="hidden sm:inline">Моё местоположение</span>
-<span class="sm:hidden">Найти</span>
+<select id="citySelect" class="bg-zinc-900 border border-zinc-700 text-zinc-100 text-xs sm:text-sm rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-amber-500">
+<option value="krasnoyarsk">Красноярск</option>
+<option value="moscow">Москва</option>
+<option value="spb">Санкт-Петербург</option>
+<option value="kazan">Казань</option>
+<option value="ufa">Уфа</option>
+</select>
+<button id="geoBtn" class="bg-amber-500 hover:bg-amber-400 text-zinc-950 text-xs sm:text-sm font-semibold px-3 py-1.5 rounded-lg transition whitespace-nowrap">
+Моё место
+</button>
+<button id="openAdminBtn" class="bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-zinc-700 text-xs sm:text-sm font-medium px-3 py-1.5 rounded-lg transition">
+Админ
 </button>
 </div>
 </div>
 </header>
 
-<!-- Main Content -->
-<main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-10">
+<main class="max-w-6xl mx-auto w-full px-4 py-5 space-y-6 flex-1">
 
-<!-- Hero & Radar Controls -->
-<section id="radar-section" class="space-y-5">
-<div class="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-<div class="space-y-2 max-w-2xl">
-<div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-zinc-900 border border-zinc-800 text-xs font-medium text-amber-400">
-<span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-Цены обновлены сегодня • 10 популярных сортов
+<!-- Баннер геолокации -->
+<div id="geoBanner" class="bg-zinc-900 border border-amber-500/30 rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+<div class="text-sm">
+<span class="text-amber-400 font-semibold">Геолокация:</span>
+<span id="geoStatusText" class="text-zinc-300">Разрешите доступ к местоположению, чтобы найти магазины рядом с вами.</span>
 </div>
-<h1 class="text-3xl sm:text-4xl font-black tracking-tight text-white">
-Найдите самое дешевое пиво <span class="text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-amber-400 to-orange-500">в вашем радиусе</span>
-</h1>
-<p class="text-sm sm:text-base text-zinc-400">
-Сравнивайте цены на популярные лагеры, пшеничное, IPA и безалкогольное пиво в магазинах рядом с вами.
-</p>
-</div>
-
-<!-- Location Status Pill -->
-<div class="bg-obsidian-850 border border-zinc-800 rounded-2xl p-3.5 flex flex-col sm:flex-row sm:items-center gap-3 min-w-[280px]">
-<div class="flex items-center gap-3 flex-1">
-<div id="geoStatusIconWrap" class="w-10 h-10 rounded-xl bg-amber-500/10 text-amber-400 flex items-center justify-center shrink-0">
-<i id="geoStatusIcon" data-lucide="map-pin" class="w-5 h-5"></i>
-</div>
-<div class="min-w-0">
-<div class="text-[11px] uppercase tracking-wider font-semibold text-zinc-500">Локация поиска</div>
-<div id="geoStatusText" class="text-sm font-semibold text-zinc-100 truncate">Определяем координаты...</div>
-<div id="geoCoordsText" class="text-[11px] text-zinc-400 font-mono truncate">—</div>
-</div>
-</div>
-<select id="cityFallbackSelect" aria-label="Выбрать город вручную" class="bg-zinc-900 border border-zinc-700 hover:border-amber-500/50 rounded-xl px-3 py-2 text-xs font-medium text-zinc-200 focus:outline-none focus:ring-2 focus:ring-amber-500/40 cursor-pointer">
-<option value="tallinn">Таллин (центр)</option>
-<option value="tartu">Тарту</option>
-<option value="narva">Нарва</option>
-<option value="moscow">Москва (центр)</option>
-<option value="spb">Санкт-Петербург</option>
-<option value="riga">Рига</option>
-</select>
-</div>
-</div>
-
-<!-- Control Bar: Radius Selector + Summary Stats -->
-<div class="bg-obsidian-850 border border-zinc-800 rounded-2xl p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-5 shadow-xl">
-<!-- Radius Picker (Strictly 1, 3, 5, 10 km) -->
-<div class="space-y-2.5 flex-1">
-<div class="flex items-center justify-between">
-<label class="text-xs font-bold uppercase tracking-wider text-zinc-400 flex items-center gap-1.5">
-<i data-lucide="radar" class="w-4 h-4 text-amber-400"></i>
-Радиус поиска
-</label>
-<span id="radiusValueLabel" class="text-sm font-extrabold text-amber-400">5 км</span>
-</div>
-<div class="grid grid-cols-4 gap-2" role="group" aria-label="Выбор радиуса поиска">
-<button data-radius="1" class="radius-btn py-2.5 px-3 rounded-xl text-sm font-bold border transition-all bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-zinc-100 hover:border-zinc-700">1 км</button>
-<button data-radius="3" class="radius-btn py-2.5 px-3 rounded-xl text-sm font-bold border transition-all bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-zinc-100 hover:border-zinc-700">3 км</button>
-<button data-radius="5" class="radius-btn py-2.5 px-3 rounded-xl text-sm font-bold border transition-all bg-amber-500 text-zinc-950 border-amber-400 shadow-amber-glow">5 км</button>
-<button data-radius="10" class="radius-btn py-2.5 px-3 rounded-xl text-sm font-bold border transition-all bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-zinc-100 hover:border-zinc-700">10 км</button>
-</div>
-</div>
-
-<!-- Divider -->
-<div class="hidden lg:block w-px h-14 bg-zinc-800"></div>
-
-<!-- Quick Stats -->
-<div class="grid grid-cols-3 gap-3 sm:gap-5">
-<div class="bg-zinc-900/80 border border-zinc-800/80 rounded-xl px-3.5 py-2.5">
-<div class="text-[11px] text-zinc-400">Магазинов</div>
-<div id="statStoresCount" class="text-lg sm:text-xl font-black text-white">0</div>
-</div>
-<div class="bg-zinc-900/80 border border-zinc-800/80 rounded-xl px-3.5 py-2.5">
-<div class="text-[11px] text-zinc-400">Мин. цена</div>
-<div id="statMinPrice" class="text-lg sm:text-xl font-black text-amber-400">—</div>
-</div>
-<div class="bg-zinc-900/80 border border-zinc-800/80 rounded-xl px-3.5 py-2.5">
-<div class="text-[11px] text-zinc-400">Акций</div>
-<div id="statPromoCount" class="text-lg sm:text-xl font-black text-emerald-400">0</div>
-</div>
-</div>
-</div>
-
-<!-- Interactive Map Card -->
-<div class="bg-obsidian-850 border border-zinc-800 rounded-2xl overflow-hidden shadow-2xl relative">
-<div id="map" class="w-full h-[360px] sm:h-[420px] z-10"></div>
-<!-- Map Legend Overlay -->
-<div class="absolute bottom-4 left-4 z-20 glass border border-zinc-700/70 rounded-xl px-3 py-2 text-[11px] text-zinc-300 flex flex-wrap items-center gap-3 shadow-lg">
-<span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-amber-400 ring-2 ring-amber-400/30"></span> Вы здесь</span>
-<span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span> Суперцена</span>
-<span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span> Магазин в радиусе</span>
-<span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-zinc-500"></span> Вне радиуса</span>
-</div>
-<button id="recenterMapBtn" title="Отцентрировать карту" class="absolute top-4 right-4 z-20 glass border border-zinc-700 hover:border-amber-400/60 text-zinc-200 hover:text-amber-300 p-2.5 rounded-xl shadow-lg transition-all active:scale-95">
-<i data-lucide="locate-fixed" class="w-4 h-4"></i>
+<div class="flex items-center gap-2 shrink-0">
+<button id="geoAllowBtn" class="bg-amber-500 hover:bg-amber-400 text-zinc-950 text-xs font-semibold px-3 py-1.5 rounded-lg transition">
+Разрешить доступ
+</button>
+<button id="geoHelpBtn" class="text-xs text-zinc-400 hover:text-zinc-200 underline px-1">
+Как включить?
 </button>
 </div>
-</section>
-
-<!-- Top 10 Beers Results Section -->
-<section id="beers-section" class="space-y-5">
-<div class="flex flex-col md:flex-row md:items-end justify-between gap-4">
-<div>
-<h2 class="text-2xl sm:text-3xl font-black tracking-tight text-white flex items-center gap-2.5">
-<span class="w-2 h-7 rounded-full bg-gradient-to-b from-amber-300 to-amber-600 inline-block"></span>
-Топ-10 сортов пива в радиусе <span id="headingRadius" class="text-amber-400">5 км</span>
-</h2>
-<p class="text-sm text-zinc-400 mt-1">
-Самые распространенные позиции с минимальной и средней ценой по найденным магазинам.
-</p>
 </div>
 
-<!-- Filters & Sort -->
+<!-- Карта и управление радиусом -->
+<section class="bg-zinc-900/70 border border-zinc-800 rounded-2xl p-4 space-y-4">
+<div class="flex flex-wrap items-center justify-between gap-3">
+<div>
+<h2 class="text-base font-semibold text-zinc-100">Карта магазинов</h2>
+<p id="statsLine" class="text-xs text-zinc-400 mt-0.5">Загрузка данных...</p>
+</div>
+
+<div class="flex items-center gap-1.5 bg-zinc-950 p-1 rounded-xl border border-zinc-800">
+<span class="text-xs text-zinc-400 px-2">Радиус:</span>
+<button data-radius="1" class="radius-btn px-3 py-1 rounded-lg text-xs font-semibold transition">1 км</button>
+<button data-radius="3" class="radius-btn px-3 py-1 rounded-lg text-xs font-semibold transition">3 км</button>
+<button data-radius="5" class="radius-btn px-3 py-1 rounded-lg text-xs font-semibold transition">5 км</button>
+<button data-radius="10" class="radius-btn px-3 py-1 rounded-lg text-xs font-semibold transition">10 км</button>
+</div>
+</div>
+
+<div id="map"></div>
+</section>
+
+<!-- Топ-10 сортов пива -->
+<section class="space-y-4">
+<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+<h2 class="text-lg font-bold text-zinc-100">Топ-10 сортов пива в радиусе</h2>
+
 <div class="flex flex-wrap items-center gap-2">
-<button id="filterAllBtn" class="filter-pill px-3.5 py-2 rounded-xl text-xs font-semibold bg-amber-500 text-zinc-950 border border-amber-400 transition-all">Все (10)</button>
-<button id="filterPromoBtn" class="filter-pill px-3.5 py-2 rounded-xl text-xs font-semibold bg-zinc-900 text-zinc-300 border border-zinc-800 hover:border-zinc-600 transition-all">По акции</button>
-<button id="filterNonAlcBtn" class="filter-pill px-3.5 py-2 rounded-xl text-xs font-semibold bg-zinc-900 text-zinc-300 border border-zinc-800 hover:border-zinc-600 transition-all">Безалкогольное (0.0%)</button>
-<select id="sortSelect" aria-label="Сортировка" class="bg-zinc-900 border border-zinc-800 hover:border-amber-500/40 rounded-xl px-3 py-2 text-xs font-semibold text-zinc-200 focus:outline-none focus:ring-2 focus:ring-amber-500/40 cursor-pointer">
-<option value="popular">Сортировка: По популярности</option>
-<option value="price_asc">Сначала самые дешевые</option>
-<option value="distance_asc">Сначала ближайшие</option>
+<div class="flex bg-zinc-900 border border-zinc-800 rounded-lg p-0.5 text-xs">
+<button data-filter="all" class="filter-btn px-2.5 py-1.5 rounded-md font-medium transition">Все</button>
+<button data-filter="promo" class="filter-btn px-2.5 py-1.5 rounded-md font-medium transition">По акции</button>
+<button data-filter="na" class="filter-btn px-2.5 py-1.5 rounded-md font-medium transition">Безалкогольное 0.0%</button>
+</div>
+
+<select id="sortSelect" class="bg-zinc-900 border border-zinc-800 text-zinc-200 text-xs rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-amber-500">
+<option value="price">Сначала дешевле</option>
+<option value="distance">Сначала ближе</option>
+<option value="name">По названию</option>
 </select>
 </div>
 </div>
 
-<!-- Empty State (if no stores in radius) -->
-<div id="emptyBeersState" class="hidden bg-obsidian-850 border border-zinc-800 rounded-2xl p-10 text-center space-y-3">
-<div class="w-14 h-14 rounded-2xl bg-zinc-900 border border-zinc-800 flex items-center justify-center mx-auto text-zinc-500">
-<i data-lucide="search-x" class="w-7 h-7"></i>
-</div>
-<h3 class="text-lg font-bold text-white">В этом радиусе нет совпадений</h3>
-<p class="text-sm text-zinc-400 max-w-md mx-auto">Попробуйте увеличить радиус поиска до 3, 5 или 10 км или сбросить фильтр категорий.</p>
-<button onclick="setRadius(5)" class="mt-2 px-4 py-2 rounded-xl bg-amber-500 text-zinc-950 font-bold text-sm hover:bg-amber-400 transition-colors">Расширить до 5 км</button>
-</div>
-
-<!-- Beer Cards Grid -->
-<div id="beerGrid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-2 gap-4">
-<!-- Populated dynamically by JS -->
-</div>
+<div id="beerGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
 </section>
 
-<!-- Beer Snacks Section (replaces Borscht recipes) -->
-<section id="snacks-section" class="space-y-6 pt-4">
-<div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+<!-- Закуски к пиву -->
+<section class="space-y-4 pt-2">
 <div>
-<h2 class="text-2xl sm:text-3xl font-black tracking-tight text-white flex items-center gap-2.5">
-<span class="w-2 h-7 rounded-full bg-gradient-to-b from-orange-400 to-amber-600 inline-block"></span>
-Закуски к пиву
-</h2>
-<p class="text-sm text-zinc-400 mt-1">
-Проверенные домашние рецепты с подбором подходящего стиля пива и стоимостью ингредиентов.
-</p>
+<h2 class="text-lg font-bold text-zinc-100">Закуски к пиву</h2>
+<p class="text-xs text-zinc-400">Нажмите на карточку, чтобы открыть пошаговый рецепт</p>
 </div>
-<div class="text-xs text-zinc-400 bg-obsidian-850 border border-zinc-800 px-3 py-1.5 rounded-xl flex items-center gap-1.5 self-start sm:self-auto">
-<i data-lucide="chef-hat" class="w-4 h-4 text-amber-400"></i>
-6 быстрых рецептов
-</div>
-</div>
-
-<div id="snacksGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-<!-- Populated dynamically by JS -->
-</div>
+<div id="snackGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
 </section>
-
 </main>
 
-<!-- Footer -->
-<footer class="border-t border-zinc-800/80 bg-obsidian-900 mt-12">
-<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-zinc-500">
-<div class="flex items-center gap-2">
-<i data-lucide="beer" class="w-4 h-4 text-amber-500"></i>
-<span class="font-bold text-zinc-300">ПивоРадар</span>
-<span>• Агрегатор цен на пиво (демо-симуляция данных)</span>
-</div>
-<div class="text-center sm:text-right">
-Чрезмерное употребление алкоголя вредит вашему здоровью. 18+
-</div>
-</div>
+<footer class="border-t border-zinc-800 py-4 text-center text-xs text-zinc-500 mt-8">
+ПивоРадар — демонстрационные цены в рублях. Чрезмерное употребление алкоголя вредит вашему здоровью.
 </footer>
 
-<!-- Price Comparison Modal -->
-<div id="compareModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
-<div class="bg-obsidian-850 border border-zinc-700/80 rounded-2xl w-full max-w-xl max-h-[88vh] flex flex-col overflow-hidden shadow-2xl modal-enter">
-<div class="p-5 border-b border-zinc-800 flex items-start justify-between gap-4">
-<div>
-<div id="compareModalStyle" class="text-xs font-semibold text-amber-400 uppercase tracking-wider mb-1"></div>
-<h3 id="compareModalTitle" class="text-xl font-black text-white"></h3>
-</div>
-<button id="closeCompareModal" class="p-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-zinc-400 hover:text-white transition-colors">
-<i data-lucide="x" class="w-5 h-5"></i>
-</button>
-</div>
-<div id="compareModalBody" class="p-5 overflow-y-auto space-y-3">
-<!-- Populated dynamically -->
-</div>
+<!-- Модалка пива -->
+<div id="beerModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 modal-backdrop" data-modal="beerModal">
+<div class="bg-zinc-900 border border-zinc-700 rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto relative">
+<button class="close-modal absolute top-3 right-3 bg-zinc-950/80 hover:bg-zinc-800 text-zinc-300 w-8 h-8 rounded-full flex items-center justify-center z-10" data-close="beerModal">✕</button>
+<div id="beerModalContent"></div>
 </div>
 </div>
 
-<!-- Snack Recipe Modal -->
-<div id="recipeModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
-<div class="bg-obsidian-850 border border-zinc-700/80 rounded-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden shadow-2xl modal-enter">
-<div class="relative p-5 border-b border-zinc-800 flex items-start justify-between gap-4 bg-gradient-to-r from-amber-500/10 to-transparent">
-<div class="flex items-center gap-3.5">
-<div id="recipeModalEmoji" class="w-14 h-14 rounded-2xl bg-zinc-900 border border-amber-500/30 flex items-center justify-center text-3xl shrink-0"></div>
-<div>
-<h3 id="recipeModalTitle" class="text-xl font-black text-white"></h3>
-<div id="recipeModalMeta" class="flex flex-wrap items-center gap-2 mt-1.5 text-xs text-zinc-300"></div>
-</div>
-</div>
-<button id="closeRecipeModal" class="p-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-zinc-400 hover:text-white transition-colors shrink-0">
-<i data-lucide="x" class="w-5 h-5"></i>
-</button>
-</div>
-<div class="p-5 overflow-y-auto space-y-5">
-<div class="bg-amber-500/10 border border-amber-500/25 rounded-xl p-3.5 flex items-center gap-3">
-<i data-lucide="sparkles" class="w-5 h-5 text-amber-400 shrink-0"></i>
-<div class="text-xs sm:text-sm text-amber-100">
-<span class="font-bold text-amber-300">Идеальная пара:</span> <span id="recipeModalPairing"></span>
-</div>
-</div>
-<div>
-<h4 class="text-sm font-bold uppercase tracking-wider text-zinc-400 mb-2.5 flex items-center gap-2">
-<i data-lucide="shopping-basket" class="w-4 h-4 text-amber-400"></i> Ингредиенты
-</h4>
-<ul id="recipeModalIngredients" class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-sm text-zinc-200"></ul>
-</div>
-<div>
-<h4 class="text-sm font-bold uppercase tracking-wider text-zinc-400 mb-2.5 flex items-center gap-2">
-<i data-lucide="list-ordered" class="w-4 h-4 text-amber-400"></i> Пошаговый рецепт
-</h4>
-<ol id="recipeModalSteps" class="space-y-3 text-sm text-zinc-200"></ol>
-</div>
-</div>
+<!-- Модалка рецепта -->
+<div id="recipeModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 modal-backdrop" data-modal="recipeModal">
+<div class="bg-zinc-900 border border-zinc-700 rounded-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto relative">
+<button class="close-modal absolute top-3 right-3 bg-zinc-950/80 hover:bg-zinc-800 text-zinc-300 w-8 h-8 rounded-full flex items-center justify-center z-10" data-close="recipeModal">✕</button>
+<div id="recipeModalContent"></div>
 </div>
 </div>
 
-<!-- Toast Notification -->
-<div id="toast" class="fixed bottom-5 right-5 z-50 hidden glass border border-amber-500/40 text-zinc-100 px-4 py-3 rounded-xl shadow-2xl text-sm font-medium flex items-center gap-2.5">
-<i data-lucide="info" class="w-4 h-4 text-amber-400 shrink-0"></i>
-<span id="toastText"></span>
+<!-- Модалка помощи по геолокации -->
+<div id="geoHelpModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 modal-backdrop" data-modal="geoHelpModal">
+<div class="bg-zinc-900 border border-zinc-700 rounded-2xl max-w-md w-full p-5 relative space-y-3">
+<button class="close-modal absolute top-3 right-3 text-zinc-400 hover:text-zinc-200" data-close="geoHelpModal">✕</button>
+<h3 class="text-base font-bold text-amber-400">Как включить геолокацию на телефоне</h3>
+<div class="text-sm text-zinc-300 space-y-2">
+<p><b>Android (Chrome):</b> Нажмите на значок замка/настроек слева от адреса сайта → «Разрешения» → «Местоположение» → «Разрешить».</p>
+<p><b>iPhone (Safari):</b> «Настройки» → «Конфиденциальность и безопасность» → «Службы геолокации» → «Сайты Safari» → «При использовании».</p>
+</div>
+<button class="close-modal w-full bg-amber-500 hover:bg-amber-400 text-zinc-950 font-semibold py-2 rounded-lg text-sm" data-close="geoHelpModal">Понятно</button>
+</div>
+</div>
+
+<!-- Модалка админки -->
+<div id="adminModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 modal-backdrop" data-modal="adminModal">
+<div class="bg-zinc-900 border border-zinc-700 rounded-2xl max-w-md w-full p-5 relative">
+<button class="close-modal absolute top-3 right-3 text-zinc-400 hover:text-zinc-200" data-close="adminModal">✕</button>
+
+<!-- Экран входа -->
+<div id="adminLoginView" class="space-y-4">
+<h3 class="text-lg font-bold text-amber-400">Личный кабинет администратора</h3>
+<div class="space-y-2.5">
+<input id="adminLoginInput" type="text" placeholder="Логин" class="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-amber-500" />
+<input id="adminPassInput" type="password" placeholder="Пароль" class="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-amber-500" />
+</div>
+<p id="adminError" class="text-xs text-red-400 hidden">Неверный логин или пароль</p>
+<button id="adminSubmitBtn" class="w-full bg-amber-500 hover:bg-amber-400 text-zinc-950 font-semibold py-2 rounded-lg text-sm transition">
+Войти
+</button>
+</div>
+
+<!-- Панель статистики -->
+<div id="adminDashboardView" class="hidden space-y-4">
+<div class="flex items-center justify-between pr-6">
+<h3 class="text-lg font-bold text-amber-400">Статистика ПивоРадар</h3>
+<span class="text-[11px] bg-emerald-500/20 text-emerald-400 px-2 py-0.5 rounded-full">Онлайн</span>
+</div>
+
+<div class="grid grid-cols-2 gap-3">
+<div class="bg-zinc-950 border border-zinc-800 rounded-xl p-3">
+<div class="text-xs text-zinc-400">Уникальных пользователей</div>
+<div id="statUniqueUsers" class="text-2xl font-bold text-amber-400 mt-1">0</div>
+</div>
+<div class="bg-zinc-950 border border-zinc-800 rounded-xl p-3">
+<div class="text-xs text-zinc-400">Визитов сегодня</div>
+<div id="statTodayVisits" class="text-2xl font-bold text-zinc-100 mt-1">0</div>
+</div>
+<div class="bg-zinc-950 border border-zinc-800 rounded-xl p-3">
+<div class="text-xs text-zinc-400">Всего сессий</div>
+<div id="statTotalSessions" class="text-2xl font-bold text-zinc-100 mt-1">0</div>
+</div>
+<div class="bg-zinc-950 border border-zinc-800 rounded-xl p-3">
+<div class="text-xs text-zinc-400">Средний радиус</div>
+<div id="statAvgRadius" class="text-2xl font-bold text-zinc-100 mt-1">5 км</div>
+</div>
+</div>
+
+<div class="bg-zinc-950 border border-zinc-800 rounded-xl p-3">
+<div class="text-xs text-zinc-400 mb-2">Последние посещения</div>
+<ul id="statRecentVisits" class="space-y-1.5 text-xs text-zinc-300 max-h-36 overflow-y-auto"></ul>
+</div>
+
+<div class="flex gap-2">
+<button id="simulateUserBtn" class="flex-1 bg-zinc-800 hover:bg-zinc-700 text-zinc-100 text-xs font-medium py-2 rounded-lg transition">
+Симулировать нового пользователя
+</button>
+<button id="adminLogoutBtn" class="px-4 bg-red-500/20 hover:bg-red-500/30 text-red-300 text-xs font-medium py-2 rounded-lg transition">
+Выйти
+</button>
+</div>
+</div>
+</div>
 </div>
 
 <script>
-// ============================================================
-// 1. STATE & REFERENCE DATA
-// ============================================================
-const FALLBACK_CITIES = {
-tallinn: { name: 'Таллин (центр)', lat: 59.4370, lng: 24.7536, currency: '€', priceScale: 1.0 },
-tartu: { name: 'Тарту', lat: 58.3780, lng: 26.7290, currency: '€', priceScale: 0.96 },
-narva: { name: 'Нарва', lat: 59.3772, lng: 28.1903, currency: '€', priceScale: 0.93 },
-moscow: { name: 'Москва (центр)', lat: 55.7558, lng: 37.6173, currency: '€', priceScale: 0.85 },
-spb: { name: 'Санкт-Петербург', lat: 59.9343, lng: 30.3351, currency: '€', priceScale: 0.82 },
-riga: { name: 'Рига', lat: 56.9496, lng: 24.1052, currency: '€', priceScale: 0.95 }
+const CITIES = {
+krasnoyarsk: { name: 'Красноярск', lat: 56.0153, lng: 92.8932 },
+moscow: { name: 'Москва', lat: 55.7558, lng: 37.6173 },
+spb: { name: 'Санкт-Петербург', lat: 59.9343, lng: 30.3351 },
+kazan: { name: 'Казань', lat: 55.7961, lng: 49.1064 },
+ufa: { name: 'Уфа', lat: 54.7388, lng: 55.9721 }
 };
 
-const STORE_BRANDS = [
-'Rimi Super', 'Selver', 'Maxima XX', 'Lidl', 'Prisma',
-'Coop Konsum', 'A1000 Market', 'Grossi', 'Крафт и Хмель',
-'Пивной Двор', 'АлкоМаркет 24', 'Баррель'
+const BEERS = [
+{ id: 'b1', name: 'Балтика №7 Экспортное', style: 'Лагер', volume: '0.45 л', abv: 5.4, ibu: 14, temp: '4–6 °C', basePrice: 69, promo: true, na: false, img: 'https://images.unsplash.com/photo-1608270586620-248524c67de9?w=400&q=70', imgLg: 'https://images.unsplash.com/photo-1608270586620-248524c67de9?w=600&q=75', desc: 'Классический золотистый лагер с мягкой солодовой сладостью и чистым освежающим послевкусием. Идеально ложится в тёплый вечер с хрустящими гренками.', pair: 'Чесночные гренки, фисташки, чипсы' },
+{ id: 'b2', name: 'Жигулёвское Барное', style: 'Светлый лагер', volume: '0.45 л', abv: 4.9, ibu: 18, temp: '4–7 °C', basePrice: 64, promo: true, na: false, img: 'https://images.unsplash.com/photo-1535958636474-b021ee887b13?w=400&q=70', imgLg: 'https://images.unsplash.com/photo-1535958636474-b021ee887b13?w=600&q=75', desc: 'Насыщенный вкус с лёгкой травянистой горчинкой жатецкого хмеля и плотной кремовой пеной. Проверенная временем классика на каждый день.', pair: 'Сушёная рыба, сырные палочки, сухарики' },
+{ id: 'b3', name: 'Kozel Темный', style: 'Тёмный лагер', volume: '0.45 л', abv: 3.2, ibu: 15, temp: '6–8 °C', basePrice: 79, promo: false, na: false, img: 'https://images.unsplash.com/photo-1551024709-8f23befc6f87?w=400&q=70', imgLg: 'https://images.unsplash.com/photo-1551024709-8f23befc6f87?w=600&q=75', desc: 'Бархатистое тёмное пиво с нотами жжёной карамели, кофе и тёмного солода. Пьётся удивительно легко благодаря низкой крепости.', pair: 'Крылышки BBQ, колбаски на гриле' },
+{ id: 'b4', name: 'Hoegaarden White', style: 'Витбир', volume: '0.47 л', abv: 4.9, ibu: 13, temp: '5–7 °C', basePrice: 95, promo: true, na: false, img: 'https://images.unsplash.com/photo-1518176258769-f227c798150e?w=400&q=70', imgLg: 'https://images.unsplash.com/photo-1518176258769-f227c798150e?w=600&q=75', desc: 'Нефильтрованное пшеничное с ярким ароматом апельсиновой цедры и кориандра. Освежающее, лёгкое и слегка туманное в бокале.', pair: 'Креветки в чесноке, кольца кальмара' },
+{ id: 'b5', name: 'Балтика 0 Пшеничное', style: 'Безалкогольное', volume: '0.45 л', abv: 0.0, ibu: 10, temp: '3–6 °C', basePrice: 59, promo: true, na: true, img: 'https://images.unsplash.com/photo-1575037614876-c38a4d44f5b8?w=400&q=70', imgLg: 'https://images.unsplash.com/photo-1575037614876-c38a4d44f5b8?w=600&q=75', desc: 'Освежающее безалкогольное пшеничное с мягкими бананово-цитрусовыми оттенками. Отличный вариант, если за рулём или на прогулке.', pair: 'Фисташки, начос, сырная тарелка' },
+{ id: 'b6', name: 'Heineken 0.0', style: 'Безалкогольный лагер', volume: '0.43 л', abv: 0.0, ibu: 19, temp: '3–5 °C', basePrice: 74, promo: false, na: true, img: 'https://images.unsplash.com/photo-1618885472179-5e474019f2a9?w=400&q=70', imgLg: 'https://images.unsplash.com/photo-1618885472179-5e474019f2a9?w=600&q=75', desc: 'Сбалансированный безалкогольный лагер с узнаваемой мягкой горчинкой и фруктовыми нотами. Сохраняет характер классического лагера.', pair: 'Луковые кольца, гренки с сыром' },
+{ id: 'b7', name: 'Волковская IPA', style: 'India Pale Ale', volume: '0.45 л', abv: 5.9, ibu: 55, temp: '7–9 °C', basePrice: 89, promo: false, na: false, img: 'https://images.unsplash.com/photo-1566633806327-68e152aaf26d?w=400&q=70', imgLg: 'https://images.unsplash.com/photo-1566633806327-68e152aaf26d?w=600&q=75', desc: 'Яркий цитрусово-хвойный аромат с выраженной хмелевой горечью. Создано для тех, кто любит насыщенный крафтовый характер.', pair: 'Острые крылышки, бургеры, копчёный сыр' },
+{ id: 'b8', name: 'Старый Мельник из Бочонка', style: 'Мягкий лагер', volume: '0.45 л', abv: 4.3, ibu: 12, temp: '4–6 °C', basePrice: 67, promo: false, na: false, img: 'https://images.unsplash.com/photo-1584225064785-c62a8b43d148?w=400&q=70', imgLg: 'https://images.unsplash.com/photo-1584225064785-c62a8b43d148?w=600&q=75', desc: 'Очень мягкое и питкое светлое пиво с лёгким солодовым ароматом без резкой горечи. Хорошо подходит для большой компании.', pair: 'Сухарики, чипсы, колбасная нарезка' },
+{ id: 'b9', name: 'Spaten Münchner Hell', style: 'Мюнхенский хеллес', volume: '0.5 л', abv: 5.2, ibu: 21, temp: '5–7 °C', basePrice: 129, promo: true, na: false, img: 'https://images.unsplash.com/photo-1559526324-593bc073d938?w=400&q=70', imgLg: 'https://images.unsplash.com/photo-1559526324-593bc073d938?w=600&q=75', desc: 'Эталонный баварский хеллес с чистым вкусом отборного солода и деликатным хмелевым балансом. Настоящая классика Мюнхена.', pair: 'Баварские колбаски, брецель, картофель фри' },
+{ id: 'b10', name: 'Clausthaler Original', style: 'Безалкогольное', volume: '0.5 л', abv: 0.0, ibu: 20, temp: '4–6 °C', basePrice: 115, promo: false, na: true, img: 'https://images.unsplash.com/photo-1571613316887-6f8d5cbf7ef7?w=400&q=70', imgLg: 'https://images.unsplash.com/photo-1571613316887-6f8d5cbf7ef7?w=600&q=75', desc: 'Насыщенный немецкий безалкогольный лагер, сваренный по технологии прерванного брожения. Приятная горчинка и полноценное тело.', pair: 'Сырные шарики, орехи, оливки' }
  ];
 
-// 10 Most popular beers in the region
-const BEER_CATALOG = [
-{
-id: 'b1', name: 'Saku Originaal', brand: 'Saku', style: 'Светлый лагер', abv: '4.7%',
-volume: '0.5 л', basePrice: 1.39, popularity: 100, isNonAlc: false, badge: 'Хит продаж', color: '#f59e0b'
-},
-{
-id: 'b2', name: 'A. Le Coq Premium', brand: 'A. Le Coq', style: 'Премиум лагер', abv: '4.7%',
-volume: '0.5 л', basePrice: 1.35, popularity: 96, isNonAlc: false, badge: 'Хит продаж', color: '#eab308'
-},
-{
-id: 'b3', name: 'Pilsner Urquell', brand: 'Plzeňský Prazdroj', style: 'Чешский пилснер', abv: '4.4%',
-volume: '0.5 л', basePrice: 1.89, popularity: 92, isNonAlc: false, badge: 'Классика', color: '#fbbf24'
-},
-{
-id: 'b4', name: 'Franziskaner Weissbier', brand: 'Franziskaner', style: 'Пшеничное нефильтрованное', abv: '5.0%',
-volume: '0.5 л', basePrice: 2.09, popularity: 89, isNonAlc: false, badge: 'Пшеничное', color: '#f97316'
-},
-{
-id: 'b5', name: 'Põhjala Virmalised IPA', brand: 'Põhjala', style: 'IPA (крафт)', abv: '6.5%',
-volume: '0.33 л', basePrice: 2.89, popularity: 86, isNonAlc: false, badge: 'Крафт', color: '#ea580c'
-},
-{
-id: 'b6', name: 'Saku Tume', brand: 'Saku', style: 'Темный лагер / Дункель', abv: '6.7%',
-volume: '0.5 л', basePrice: 1.59, popularity: 83, isNonAlc: false, badge: 'Темное', color: '#a16207'
-},
-{
-id: 'b7', name: 'Baltika #6 Porter', brand: 'Baltika', style: 'Балтийский портер', abv: '7.0%',
-volume: '0.47 л', basePrice: 1.79, popularity: 79, isNonAlc: false, badge: 'Плотное', color: '#78350f'
-},
-{
-id: 'b8', name: 'Heineken Silver', brand: 'Heineken', style: 'Легкий лагер', abv: '4.0%',
-volume: '0.5 л', basePrice: 1.65, popularity: 77, isNonAlc: false, badge: 'Легкое', color: '#22c55e'
-},
-{
-id: 'b9', name: 'Guinness Draught', brand: 'Guinness', style: 'Сухой стаут', abv: '4.2%',
-volume: '0.44 л', basePrice: 2.49, popularity: 74, isNonAlc: false, badge: 'Стаут', color: '#52525b'
-},
-{
-id: 'b10', name: 'Saku On Ice 0.0%', brand: 'Saku', style: 'Безалкогольный лагер', abv: '0.0%',
-volume: '0.5 л', basePrice: 1.19, popularity: 71, isNonAlc: true, badge: '0.0% Алк', color: '#38bdf8'
-}
- ];
-
-// Beer Snacks Recipes (replaces borscht cards)
 const SNACKS = [
-{
-id: 's1', emoji: '🧄', title: 'Чесночные гренки с пармезаном',
-time: '15 мин', cost: '~2.50 €', pairing: 'Светлый лагер, пилснер',
-description: 'Хрустящий бородинский хлеб с ароматным чесночным маслом и тертым твердым сыром.',
-ingredients: ['Бородинский хлеб — 300 г', 'Чеснок — 4 зубчика', 'Растительное масло — 3 ст. л.', 'Пармезан или твердый сыр — 60 г', 'Соль и паприка по вкусу'],
-steps: [
-'Нарежьте хлеб брусочками толщиной 1–1.5 см.',
-'Разогрейте масло на сковороде и обжарьте гренки до румяной хрустящей корочки с двух сторон.',
-'Смешайте измельченный чеснок, щепотку соли и паприки.',
-'Переложите горячие гренки в миску, добавьте чесночную смесь и тертый сыр, тщательно встряхните.'
- ]
-},
-{
-id: 's2', emoji: '🧀', title: 'Сырные палочки в панировке',
-time: '20 мин', cost: '~4.20 €', pairing: 'Пшеничное нефильтрованное, IPA',
-description: 'Тянущаяся моцарелла внутри золотистой хрустящей корочки с соусом тартар.',
-ingredients: ['Моцарелла для пиццы — 250 г', 'Яйца — 2 шт.', 'Панировочные сухари — 100 г', 'Мука — 3 ст. л.', 'Масло для жарки — 200 мл'],
-steps: [
-'Нарежьте сыр брусочками и уберите в морозилку на 10 минут.',
-'Обваляйте каждый брусочек сначала в муке, затем во взбитом яйце и в панировочных сухарях (повторите для плотной корочки).',
-'Обжарьте во фритюре или глубокой сковороде 1–2 минуты до золотистого цвета.',
-'Выложите на бумажное полотенце и подавайте сразу с чесночным соусом.'
- ]
-},
-{
-id: 's3', emoji: '🍗', title: 'Острые крылышки Баффало',
-time: '35 мин', cost: '~5.80 €', pairing: 'IPA, темный лагер, стаут',
-description: 'Сочные куриные крылья в пикантной глазури из острого соуса и сливочного масла.',
-ingredients: ['Куриные крылья — 800 г', 'Острый соус (Шрирача/Табаско) — 3 ст. л.', 'Сливочное масло — 40 г', 'Чесночный порошок — 1 ч. л.', 'Соль и перец по вкусу'],
-steps: [
-'Обсушите крылья, натрите солью, перцем и чесночным порошком.',
-'Запекайте при 210°C около 25–30 минут до хрустящей корочки (переверните в середине).',
-'Растопите сливочное масло и смешайте с острым соусом.',
-'Перемешайте горячие крылья в соусе и подавайте с сельдереем и соусом блю-чиз.'
- ]
-},
-{
-id: 's4', emoji: '🧅', title: 'Хрустящие луковые кольца',
-time: '18 мин', cost: '~1.90 €', pairing: 'Легкий лагер, безалкогольное 0.0%',
-description: 'Тонкие кольца сладкого лука в воздушном пивном кляре.',
-ingredients: ['Крупный репчатый лук — 2 шт.', 'Светлое пиво — 120 мл', 'Мука — 100 г', 'Яйцо — 1 шт.', 'Соль, паприка, масло для жарки'],
-steps: [
-'Нарежьте лук кольцами толщиной 5–7 мм и разберите на отдельные сегменты.',
-'Смешайте муку, соль, паприку, яйцо и холодное пиво до консистенции жидкой сметаны.',
-'Окунайте кольца в кляр и обжаривайте в горячем масле по 1.5 минуты с каждой стороны.',
-'Обсушите на салфетке и подавайте с кетчупом или соусом барбекю.'
- ]
-},
-{
-id: 's5', emoji: '🦐', title: 'Креветки в чесночном масле',
-time: '12 мин', cost: '~6.50 €', pairing: 'Пилснер, пшеничное, лагер',
-description: 'Быстрая средиземноморская закуска с лимоном, петрушкой и хлопьями чили.',
-ingredients: ['Очищенные креветки — 350 г', 'Сливочное масло — 40 г', 'Чеснок — 3 зубчика', 'Лимон — 0.5 шт.', 'Свежая петрушка и щепотка чили'],
-steps: [
-'Растопите сливочное масло на среднем огне, добавьте нарезанный чеснок и чили.',
-'Через 30 секунд выложите креветки и обжаривайте по 2 минуты с каждой стороны до розового цвета.',
-'Снимите с огня, полейте соком половины лимона и посыпьте рубленой петрушкой.',
-'Подавайте прямо в сковороде с ломтиками багета.'
- ]
-},
-{
-id: 's6', emoji: '🥔', title: 'Домашние чипсы с паприкой',
-time: '25 мин', cost: '~1.40 €', pairing: 'Любой лагер, портер, стаут',
-description: 'Тонкие запеченные картофельные ломтики без лишнего масла.',
-ingredients: ['Картофель — 4 шт.', 'Оливковое масло — 2 ст. л.', 'Копченая паприка — 1 ч. л.', 'Морская соль — 0.5 ч. л.'],
-steps: [
-'Нарежьте картофель максимально тонкими ломтиками (удобнее всего на терке-мандолине).',
-'Промойте в холодной воде и тщательно обсушите полотенцем.',
-'Перемешайте с маслом, солью и копченой паприкой.',
-'Выложите в один слой на противень с пергаментом и запекайте при 200°C 15–18 минут до хруста.'
- ]
-}
+{ id: 's1', title: 'Чесночные гренки из бородинского хлеба', time: '15 мин', match: 'Лагер, IPA', img: 'https://images.unsplash.com/photo-1573140247632-f8fd74997d5c?w=400&q=70', steps: ['Нарежьте бородинский хлеб брусочками толщиной 1,5 см.', 'Обжарьте на сковороде с растительным маслом до хрустящей корочки.', 'Смешайте измельчённый чеснок с солью и обваляйте горячие гренки.', 'Подавайте с сырным или сметанно-чесночным соусом.'] },
+{ id: 's2', title: 'Хрустящие крылышки BBQ', time: '35 мин', match: 'Тёмный лагер, IPA', img: 'https://images.unsplash.com/photo-1567620832903-9fc6debc209f?w=400&q=70', steps: ['Обсушите крылышки бумажным полотенцем и посолите.', 'Смешайте паприку, чесночный порошок, каплю масла и натрите крылья.', 'Запекайте в духовке при 200 °C около 25 минут.', 'Смажьте соусом BBQ и подержите под грилем ещё 5 минут.'] },
+{ id: 's3', title: 'Жареные креветки с чесноком и лимоном', time: '12 мин', match: 'Витбир, Хеллес', img: 'https://images.unsplash.com/photo-1565680018434-b513d5e5fd47?w=400&q=70', steps: ['Разогрейте сливочное и оливковое масло на сковороде.', 'Обжарьте тонко нарезанный чеснок 30 секунд до аромата.', 'Добавьте очищенные креветки и готовьте по 2 минуты с каждой стороны.', 'Сбрызните соком лимона и посыпьте зеленью.'] },
+{ id: 's4', title: 'Домашние сырные палочки', time: '20 мин', match: 'Лагер, 0.0%', img: 'https://images.unsplash.com/photo-1531749668029-2db88e4276c7?w=400&q=70', steps: ['Нарежьте моцареллу или сулугуни плотными брусочками.', 'Обваляйте в муке, затем во взбитом яйце и панировочных сухарях.', 'Повторите панировку второй раз и уберите в морозилку на 10 минут.', 'Обжарьте в разогретом масле до золотистого цвета.'] },
+{ id: 's5', title: 'Начос с сыром и халапеньо', time: '10 мин', match: 'IPA, Лагер', img: 'https://images.unsplash.com/photo-1513456852971-30c0b8199d4d?w=400&q=70', steps: ['Выложите кукурузные чипсы на противень в один слой.', 'Щедро посыпьте тёртым чеддером и ломтиками халапеньо.', 'Запекайте 5–7 минут до расплавления сыра.', 'Подавайте со сметаной или соусом сальса.'] },
+{ id: 's6', title: 'Кольца кальмара в хрустящем кляре', time: '18 мин', match: 'Витбир, Хеллес', img: 'https://images.unsplash.com/photo-1599487488170-d11ec9c172f0?w=400&q=70', steps: ['Нарежьте тушки кальмара кольцами и слегка подсолите.', 'Замешайте кляр из муки, ледяного пива и щепотки соли.', 'Окунайте кольца в кляр и обжаривайте во фритюре 2 минуты.', 'Выложите на салфетку и подавайте с долькой лимона.'] }
 ];
 
-const state = {
-userLat: FALLBACK_CITIES.tallinn.lat,
-userLng: FALLBACK_CITIES.tallinn.lng,
-locationName: FALLBACK_CITIES.tallinn.name,
-currency: '€',
-priceScale: 1.0,
-radiusKm: 5,
-activeFilter: 'all', // all | promo | nonalc
-sortBy: 'popular', // popular | price_asc | distance_asc
-stores: [],
-map: null,
-userMarker: null,
-radiusCircle: null,
-storeMarkersLayer: null
-};
+const STORE_NAMES = ['Красное&Белое', 'Бристоль', 'Пятёрочка', 'Магнит', 'Лента', 'Перекрёсток', 'Ашан', 'Пив&Ко', 'О’КЕЙ', 'Дикси'];
 
-// ============================================================
-// 2. GEO UTILITIES & STORE SIMULATOR
-// ============================================================
-function haversineKm(lat1, lon1, lat2, lon2) {
+let userLocation = { lat: CITIES.krasnoyarsk.lat, lng: CITIES.krasnoyarsk.lng };
+let userAccuracy = null;
+let currentRadius = 5;
+let currentFilter = 'all';
+let currentSort = 'price';
+let allStores = [];
+
+let ymap = null;
+let storePlacemarks = {};
+
+// ---------------- АНАЛИТИКА И АДМИНКА ----------------
+function trackVisit(forceNewUser = false) {
+const stats = JSON.parse(localStorage.getItem('pivoradar_stats') || '{}');
+const now = new Date();
+const todayKey = now.toISOString().slice(0, 10);
+
+let visitorId = localStorage.getItem('pivoradar_visitor_id');
+const uniqueIds = new Set(stats.uniqueIds || []);
+
+if (!visitorId || forceNewUser) {
+visitorId = 'u_' + Math.random().toString(36).slice(2, 9);
+if (!forceNewUser) localStorage.setItem('pivoradar_visitor_id', visitorId);
+}
+uniqueIds.add(visitorId);
+
+const totalSessions = (stats.totalSessions || 0) + 1;
+const todayVisits = (stats.todayKey === todayKey ? (stats.todayVisits || 0) : 0) + 1;
+const radiusLog = stats.radiusLog || [];
+radiusLog.push(currentRadius);
+if (radiusLog.length > 50) radiusLog.shift();
+
+const recent = stats.recent || [];
+recent.unshift({
+id: visitorId,
+time: now.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+date: now.toLocaleDateString('ru-RU'),
+radius: currentRadius
+});
+if (recent.length > 15) recent.pop();
+
+const updated = {
+uniqueIds: Array.from(uniqueIds),
+totalSessions,
+todayKey,
+todayVisits,
+radiusLog,
+recent
+};
+localStorage.setItem('pivoradar_stats', JSON.stringify(updated));
+renderAdminStats();
+}
+
+function renderAdminStats() {
+const stats = JSON.parse(localStorage.getItem('pivoradar_stats') || '{}');
+const uniqueCount = (stats.uniqueIds || []).length;
+const avgR = stats.radiusLog && stats.radiusLog.length
+? (stats.radiusLog.reduce((a, b) => a + b, 0) / stats.radiusLog.length).toFixed(1)
+: currentRadius;
+
+document.getElementById('statUniqueUsers').textContent = uniqueCount;
+document.getElementById('statTodayVisits').textContent = stats.todayVisits || 0;
+document.getElementById('statTotalSessions').textContent = stats.totalSessions || 0;
+document.getElementById('statAvgRadius').textContent = ${avgR} км`;
+
+const list = document.getElementById('statRecentVisits');
+list.innerHTML = (stats.recent || []).map(item => &lt;li class="flex justify-between border-b border-zinc-800/60 pb-1"&gt; &lt;span class="font-mono text-zinc-400"&gt;${item.id}</span>
+<span>Радиус {item.date} ${item.time}&lt;/span&gt; &lt;/li&gt;).join('') || '<li class="text-zinc-500">Пока нет записей</li>';
+}
+
+// ---------------- ГЕНЕРАЦИЯ МАГАЗИНОВ ----------------
+function haversineKm(lat1, lng1, lat2, lng2) {
 const R = 6371;
 const dLat = (lat2 - lat1) * Math.PI / 180;
-const dLon = (lon2 - lon1) * Math.PI / 180;
-const a = Math.sin(dLat/2)**2 +
-Math.cos(lat1Math.PI/180) * Math.cos(lat2Math.PI/180) *
-Math.sin(dLon/2)**2;
+const dLng = (lng2 - lng1) * Math.PI / 180;
+const a = Math.sin(dLat / 2) ** 2 +
+Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+Math.sin(dLng / 2) ** 2;
 return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
-// Seeded pseudo-random for stable prices per location
-function mulberry32(a) {
-return function() {
-let t = a += 0x6D2B79F5;
-t = Math.imul(t ^ t >>> 15, t | 1);
-t ^= t + Math.imul(t ^ t >>> 7, t | 61);
-return ((t ^ t >>> 14) >>> 0) / 4294967296;
-};
-}
-
-function generateStoresAround(lat, lng, priceScale = 1.0) {
-const seed = Math.floor((Math.abs(lat) + Math.abs(lng)) * 10000);
-const rand = mulberry32(seed);
-const count = 20; // 20 stores scattered from 0.25 km to 9.8 km
-const stores = [];
-
+function generateStores() {
+allStores = [];
+const count = 18;
 for (let i = 0; i < count; i++) {
-// Ensure good coverage across 1, 3, 5, 10 km rings
-let distTarget;
-if (i < 3) distTarget = 0.25 + rand() * 0.65; // 0.25 - 0.9 km
-else if (i < 8) distTarget = 1.1 + rand() * 1.75; // 1.1 - 2.85 km
-else if (i < 14) distTarget = 3.1 + rand() * 1.8; // 3.1 - 4.9 km
-else distTarget = 5.2 + rand() * 4.5; // 5.2 - 9.7 km
-
-const angle = rand() * Math.PI * 2;
-const dLat = (distTarget * Math.cos(angle)) / 111.32;
-const dLng = (distTarget * Math.sin(angle)) / (111.32 * Math.cos(lat * Math.PI / 180));
-const sLat = lat + dLat;
-const sLng = lng + dLng;
-
-const brand = STORE_BRANDS[i % STORE_BRANDS.length];
-const num = (i >= STORE_BRANDS.length) ? №${i - STORE_BRANDS.length + 2}` : '';
-const storePrices = {};
-let hasAnyPromo = false;
-
-BEER_CATALOG.forEach(beer => {
-// ~90% availability per store
-if (rand() < 0.12 && i > 2) return;
-const isPromo = rand() < 0.28;
-if (isPromo) hasAnyPromo = true;
-const discountFactor = isPromo ? (0.76 + rand() * 0.12) : (0.94 + rand() * 0.24);
-const finalPrice = Number((beer.basePrice * priceScale * discountFactor).toFixed(2));
-storePrices[beer.id] = { price: finalPrice, isPromo };
+const angle = (i / count) * Math.PI * 2 + (Math.random() * 0.35);
+const distKm = 0.4 + Math.random() * 9.3;
+const dLat = (distKm / 111.32) * Math.cos(angle);
+const dLng = (distKm / (111.32 * Math.cos(userLocation.lat * Math.PI / 180))) * Math.sin(angle);
+const lat = userLocation.lat + dLat;
+const lng = userLocation.lng + dLng;
+const name = STORE_NAMES[i % STORE_NAMES.length];
+const streetNum = 10 + ((i * 7) % 90);
+const prices = BEERS.map(b => {
+const spread = Math.floor(Math.random() * 24) - 6;
+return { beerId: b.id, price: Math.max(45, b.basePrice + spread) };
 });
 
-stores.push({
-id: st_${i}, name:{num}, address:ул. {Math.floor(rand() * 90) + 1}`,
-lat: sLat,
-lng: sLng,
-distanceKm: haversineKm(lat, lng, sLat, sLng),
-prices: storePrices,
-hasAnyPromo
+allStores.push({
+id: st_${i}, name:latex
+{name} #
+
+{i + 1}, address:ул. Центральная, ${streetNum},
+lat,
+lng,
+distance: haversineKm(userLocation.lat, userLocation.lng, lat, lng),
+prices
 });
-}
-
-return stores.sort((a, b) => a.distanceKm - b.distanceKm);
-}
-
-// ============================================================
-// 3. MAP (LEAFLET)
-// ============================================================
-function initMap() {
-state.map = L.map('map', {
-center: [state.userLat, state.userLng],
-zoom: 12,
-zoomControl: true
-});
-
-L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-attribution: '© OpenStreetMap © CARTO',
-maxZoom: 19
-}).addTo(state.map);
-
-state.storeMarkersLayer = L.layerGroup().addTo(state.map);
-updateMapOverlays(true);
-}
-
-function updateMapOverlays(fitView = false) {
-if (!state.map) return;
-
-// User marker with pulsing amber ring
-if (state.userMarker) state.map.removeLayer(state.userMarker);
-const userIcon = L.divIcon({
-className: 'custom-user-marker',
-html: <div class="relative w-4 h-4 rounded-full bg-amber-400 border-2 border-zinc-950 shadow-lg user-pulse"&gt;&lt;/div>,
-iconSize: [16, 16],
-iconAnchor: [8, 8]
-});
-state.userMarker = L.marker([state.userLat, state.userLng], { icon: userIcon })
-.addTo(state.map)
-.bindPopup(<div class="p-1"&gt;&lt;div class="font-bold text-amber-400 text-sm"&gt;Вы здесь&lt;/div&gt;&lt;div class="text-xs text-zinc-300 mt-0.5"&gt;${state.locationName}</div></div>`);
-
-// Radius circle
-if (state.radiusCircle) state.map.removeLayer(state.radiusCircle);
-state.radiusCircle = L.circle([state.userLat, state.userLng], {
-radius: state.radiusKm * 1000,
-color: '#f59e0b',
-weight: 2,
-opacity: 0.85,
-fillColor: '#f59e0b',
-fillOpacity: 0.08,
-dashArray: '6, 6'
-}).addTo(state.map);
-
-// Store markers
-state.storeMarkersLayer.clearLayers();
-state.stores.forEach(store => {
-const inRadius = store.distanceKm <= state.radiusKm;
-const pricesArr = Object.values(store.prices).map(p => p.price);
-const minStorePrice = pricesArr.length ? Math.min(...pricesArr) : null;
-
-const markerColor = !inRadius ? '#52525b' : (store.hasAnyPromo ? '#34d399' : '#f59e0b');
-const markerHtml = inRadius && minStorePrice
-? <div style="background:${markerColor};color:#09090b;" class="px-2 py-0.5 rounded-full text-[11px] font-extrabold shadow-lg border border-zinc-950 whitespace-nowrap">{state.currency}</div>:<div style="background:${markerColor};" class="w-2.5 h-2.5 rounded-full border border-zinc-900 opacity-70"&gt;&lt;/div>;
-
-const icon = L.divIcon({
-className: 'custom-store-marker',
-html: markerHtml,
-iconSize: inRadius ? [56, 22] : [10, 10],
-iconAnchor: inRadius ? [28, 11] : [5, 5]
-});
-
-const popupContent = &lt;div class="p-1 min-w-[170px]"&gt; &lt;div class="font-bold text-white text-sm"&gt;${store.name}</div>
-<div class="text-[11px] text-zinc-400 mt-0.5">{store.distanceKm.toFixed(2)} км</span>
-</div>
-latex
-{minStorePrice ? ` &lt;div class="flex items-center justify-between mt-1 text-xs"&gt; &lt;span class="text-zinc-300"&gt;Пиво от:&lt;/span&gt; &lt;span class="font-extrabold text-emerald-400"&gt;
-
-{minStorePrice.toFixed(2)} ${state.currency}&lt;/span&gt; &lt;/div> : ''}
-</div>
-`;
-
-L.marker([store.lat, store.lng], { icon })
-.bindPopup(popupContent)
-.addTo(state.storeMarkersLayer);
-});
-
-if (fitView) {
-state.map.fitBounds(state.radiusCircle.getBounds(), { padding: [24, 24], maxZoom: 15 });
 }
 }
 
-function focusStoreOnMap(storeId) {
-const store = state.stores.find(s => s.id === storeId);
-if (!store || !state.map) return;
-document.getElementById('radar-section').scrollIntoView({ behavior: 'smooth', block: 'start' });
-setTimeout(() => {
-state.map.flyTo([store.lat, store.lng], 15, { duration: 0.7 });
-state.storeMarkersLayer.eachLayer(layer => {
-const ll = layer.getLatLng();
-if (Math.abs(ll.lat - store.lat) < 0.0001 && Math.abs(ll.lng - store.lng) < 0.0001) {
-layer.openPopup();
-}
-});
-}, 300);
-}
+// ---------------- ЯНДЕКС КАРТЫ 2.1 ----------------
+function initYandexMap() {
+const mapEl = document.getElementById('map');
 
-// ============================================================
-// 4. AGGREGATE & RENDER TOP 10 BEERS
-// ============================================================
-function getAggregatedBeers() {
-const storesInRadius = state.stores.filter(s => s.distanceKm <= state.radiusKm);
-let promoOffersCount = 0;
-let globalMinPrice = Infinity;
-
-const results = BEER_CATALOG.map(beer => {
-const offers = [];
-storesInRadius.forEach(store => {
-const entry = store.prices[beer.id];
-if (entry) {
-if (entry.isPromo) promoOffersCount++;
-if (entry.price < globalMinPrice) globalMinPrice = entry.price;
-offers.push({
-storeId: store.id,
-storeName: store.name,
-address: store.address,
-distanceKm: store.distanceKm,
-price: entry.price,
-isPromo: entry.isPromo
-});
-}
-});
-
-offers.sort((a, b) => a.price - b.price || a.distanceKm - b.distanceKm);
-const best = offers[0] || null;
-const avgPrice = offers.length
-? offers.reduce((acc, o) => acc + o.price, 0) / offers.length
-: null;
-
-return { ...beer, offers, best, avgPrice, storeCount: offers.length };
-});
-
-// Update header stats
-document.getElementById('statStoresCount').textContent = storesInRadius.length;
-document.getElementById('statMinPrice').textContent =
-globalMinPrice === Infinity ? '—' : ``${globalMinPrice.toFixed(2)} ${state.currency};
-document.getElementById('statPromoCount').textContent = promoOffersCount;
-
-// Filter
-let filtered = results.filter(b => b.best !== null);
-if (state.activeFilter === 'promo') filtered = filtered.filter(b => b.offers.some(o => o.isPromo));
-if (state.activeFilter === 'nonalc') filtered = filtered.filter(b => b.isNonAlc);
-
-// Sort
-if (state.sortBy === 'price_asc') filtered.sort((a, b) => a.best.price - b.best.price);
-else if (state.sortBy === 'distance_asc') filtered.sort((a, b) => a.best.distanceKm - b.best.distanceKm);
-else filtered.sort((a, b) => b.popularity - a.popularity);
-
-return filtered;
-}
-
-function renderBeers() {
-const list = getAggregatedBeers();
-const grid = document.getElementById('beerGrid');
-const empty = document.getElementById('emptyBeersState');
-document.getElementById('headingRadius').textContent = ``${state.radiusKm} км`;
-
-if (!list.length) {
-grid.innerHTML = '';
-empty.classList.remove('hidden');
+if (typeof ymaps === 'undefined') {
+mapEl.innerHTML = &lt;div class="flex flex-col items-center justify-center h-full bg-zinc-950 text-zinc-300 p-6 text-center rounded-xl border border-zinc-800"&gt; &lt;p class="text-amber-400 font-semibold mb-2"&gt;Яндекс Карта не загрузилась&lt;/p&gt; &lt;p class="text-sm text-zinc-400 max-w-md mb-4"&gt; Вставьте бесплатный API-ключ из &lt;b&gt;developer.tech.yandex.ru&lt;/b&gt; в тег &lt;code&gt;&lt;script&gt;&lt;/code&gt; в &lt;code&gt;&lt;head&gt;&lt;/code&gt; вместо &lt;code&gt;ВАШ_API_КЛЮЧ&lt;/code&gt; и обновите страницу. &lt;/p&gt; &lt;button onclick="location.reload()" class="px-4 py-2 bg-amber-500 hover:bg-amber-400 text-zinc-950 font-semibold rounded-lg text-sm transition"&gt; Повторить попытку &lt;/button&gt; &lt;/div&gt;;
 return;
 }
-empty.classList.add('hidden');
 
-grid.innerHTML = list.map((beer, idx) => {
-const saving = beer.avgPrice > beer.best.price
-? Math.round((1 - beer.best.price / beer.avgPrice) * 100)
-: 0;
-const isNear = beer.best.distanceKm <= 1.2;
-
-return &lt;article class="bg-obsidian-850 border border-zinc-800 rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-4 card-hover"&gt; &lt;div class="flex items-start justify-between gap-3"&gt; &lt;div class="flex items-start gap-3.5 min-w-0"&gt; &lt;!-- Styled Beer Icon Badge --&gt; &lt;div class="w-12 h-12 rounded-2xl flex flex-col items-center justify-center shrink-0 border border-zinc-700/70 bg-zinc-900 relative" style="box-shadow: inset 0 0 18px ${beer.color}28;">
-<span class="text-xs font-black text-zinc-400 leading-none">#${idx + 1}&lt;/span&gt; &lt;span class="w-5 h-1.5 rounded-full mt-1" style="background:${beer.color};"></span>
-</div>
-<div class="min-w-0">
-<div class="flex flex-wrap items-center gap-1.5 mb-1">
-<span class="px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-300 border border-amber-500/25 text-[10px] font-bold uppercase tracking-wide">${beer.badge}&lt;/span&gt; ${beer.best.isPromo ? <span class="px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-500/25 text-[10px] font-bold uppercase tracking-wide"&gt;Акция&lt;/span> : ''}
-${isNear ?<span class="px-2 py-0.5 rounded-md bg-sky-500/15 text-sky-300 border border-sky-500/25 text-[10px] font-bold uppercase tracking-wide">Рядом</span>: ''} &lt;/div&gt; &lt;h3 class="text-base sm:text-lg font-extrabold text-white leading-snug truncate"&gt;${beer.name}</h3>
-<p class="text-xs text-zinc-400 mt-0.5">${beer.style} • &lt;span class="text-zinc-200 font-semibold"&gt;${beer.abv}</span> • `${beer.volume}</p>
-</div>
-</div>
-
-<!-- Min Price Box -->
-<div class="text-right shrink-0 bg-zinc-900/90 border border-zinc-800 rounded-xl px-3 py-2">
-<div class="text-[10px] uppercase tracking-wider font-semibold text-emerald-400">Лучшая цена</div>
-<div class="text-xl font-black text-amber-400 leading-tight">{state.currency}</div>
-<div class="text-[10px] text-zinc-500">ср. {state.currency}</div>
-</div>
-</div>
-
-<!-- Nearest cheapest store & actions -->
-<div class="pt-3 border-t border-zinc-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-<div class="flex items-center gap-2 text-xs text-zinc-300 min-w-0">
-<i data-lucide="store" class="w-4 h-4 text-amber-400 shrink-0"></i>
-<div class="truncate">
-<span class="font-bold text-white">{beer.best.distanceKm.toFixed(2)} км</span>
-latex
-{saving &gt; 0 ? `<span class="ml-1.5 text-emerald-400 font-semibold"&gt;(-
-
-{saving}%)</span>` : ''}
-</div>
-</div>
-
-<div class="flex items-center gap-2 shrink-0">
-<button onclick="focusStoreOnMap('{beer.id}')" class="flex-1 sm:flex-initial px-3 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-amber-300 text-xs font-bold transition-colors flex items-center justify-center gap-1.5">
-<i data-lucide="scale" class="w-3.5 h-3.5"></i>
-Сравнить (${beer.storeCount}) &lt;/button&gt; &lt;/div&gt; &lt;/div&gt; &lt;/article>;
-}).join('');
-
-lucide.createIcons();
+ymaps.ready(() => {
+ymap = new ymaps.Map('map', {
+center: [userLocation.lat, userLocation.lng],
+zoom: 12,
+controls: ['zoomControl', 'fullscreenControl']
+});
+updateMapObjects();
+});
 }
 
-// ============================================================
-// 5. RENDER SNACKS
-// ============================================================
-function renderSnacks() {
-const grid = document.getElementById('snacksGrid');
-grid.innerHTML = SNACKS.map(snack => &lt;article class="bg-obsidian-850 border border-zinc-800 rounded-2xl p-5 flex flex-col justify-between gap-4 card-hover"&gt; &lt;div class="space-y-3"&gt; &lt;div class="flex items-center justify-between gap-3"&gt; &lt;div class="w-12 h-12 rounded-2xl bg-zinc-900 border border-zinc-800 flex items-center justify-center text-2xl"&gt;${snack.emoji}</div>
-<div class="flex items-center gap-1.5 text-[11px] font-semibold">
-<span class="px-2.5 py-1 rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-300">⏱ {snack.cost}</span>
+function updateMapObjects() {
+if (!ymap) return;
+
+ymap.geoObjects.removeAll();
+storePlacemarks = {};
+
+if (userAccuracy && userAccuracy > 0) {
+const accuracyCircle = new ymaps.Circle(
+[[userLocation.lat, userLocation.lng], userAccuracy],
+{ hintContent: Точность GPS: ~${Math.round(userAccuracy)} м` },
+{ fillColor: '#38bdf822', strokeColor: '#38bdf888', strokeWidth: 1 }
+);
+ymap.geoObjects.add(accuracyCircle);
+}
+
+const radiusCircle = new ymaps.Circle(
+[[userLocation.lat, userLocation.lng], currentRadius * 1000],
+{ hintContent: Радиус поиска: ${currentRadius} км` },
+{ fillColor: '#f59e0b1a', strokeColor: '#f59e0b', strokeOpacity: 0.75, strokeWidth: 2 }
+);
+ymap.geoObjects.add(radiusCircle);
+
+const userPlacemark = new ymaps.Placemark(
+[userLocation.lat, userLocation.lng],
+{
+balloonContentHeader: '<b>Вы здесь</b>',
+balloonContentBody: Радиус поиска: &lt;b&gt;${currentRadius} км</b>`
+},
+{ preset: 'islands#blueCircleDotIconWithCaption' }
+);
+ymap.geoObjects.add(userPlacemark);
+
+const storesInRadius = allStores.filter(s => s.distance <= currentRadius);
+storesInRadius.forEach(store => {
+const minPrice = Math.min(...store.prices.map(p => p.price));
+const pm = new ymaps.Placemark(
+[store.lat, store.lng],
+{
+balloonContentHeader: <b&gt;${store.name}</b>, balloonContentBody:
+<div style="font-size:13px; line-height:1.45;">
+<div>${store.address}&lt;/div&gt; &lt;div&gt;Расстояние: &lt;b&gt;${store.distance.toFixed(1)} км</b></div>
+<div>Мин. цена пива: <b style="color:#d97706">${minPrice} ₽&lt;/b&gt;&lt;/div&gt; &lt;/div&gt;
+},
+{ preset: 'islands#orangeDotIcon' }
+);
+storePlacemarks[store.id] = pm;
+ymap.geoObjects.add(pm);
+});
+
+ymap.setBounds(radiusCircle.geometry.getBounds(), {
+checkZoomRange: true,
+zoomMargin: 28
+});
+}
+
+function focusStoreOnMap(storeId, lat, lng) {
+closeModal('beerModal');
+document.getElementById('map').scrollIntoView({ behavior: 'smooth', block: 'center' });
+if (!ymap) return;
+ymap.setCenter([lat, lng], 15, { duration: 400 }).then(() => {
+const pm = storePlacemarks[storeId];
+if (pm) pm.balloon.open();
+});
+}
+
+// ---------------- РЕНДЕР КАРТОЧЕК ----------------
+function renderBeers() {
+const storesInRadius = allStores.filter(s => s.distance <= currentRadius);
+document.getElementById('statsLine').textContent =
+Найдено магазинов в радиусе ${currentRadius} км: ${storesInRadius.length};
+
+let list = BEERS.filter(b => {
+if (currentFilter === 'promo') return b.promo;
+if (currentFilter === 'na') return b.na;
+return true;
+}).map(b => {
+const offers = storesInRadius.map(st => {
+const p = st.prices.find(x => x.beerId === b.id);
+return { store: st, price: p ? p.price : b.basePrice };
+}).sort((a, b) => a.price - b.price);
+
+const best = offers[0] || { store: allStores[0], price: b.basePrice };
+const avg = offers.length
+? Math.round(offers.reduce((acc, o) => acc + o.price, 0) / offers.length)
+: b.basePrice;
+
+return { ...b, bestPrice: best.price, bestStore: best.store, avgPrice: avg, offers };
+});
+
+if (currentSort === 'price') list.sort((a, b) => a.bestPrice - b.bestPrice);
+else if (currentSort === 'distance') list.sort((a, b) => a.bestStore.distance - b.bestStore.distance);
+else list.sort((a, b) => a.name.localeCompare(b.name, 'ru'));
+
+const grid = document.getElementById('beerGrid');
+if (!storesInRadius.length) {
+grid.innerHTML = <div class="col-span-full bg-zinc-900 border border-zinc-800 rounded-xl p-6 text-center text-sm text-zinc-400"&gt;В радиусе ${currentRadius} км магазинов не найдено. Попробуйте увеличить радиус до 5 или 10 км.</div>`;
+return;
+}
+
+grid.innerHTML = list.map(b => &lt;article onclick="openBeerModal('${b.id}')" class="bg-zinc-900 border border-zinc-800 hover:border-amber-500/60 rounded-2xl overflow-hidden cursor-pointer transition group flex flex-col">
+<div class="relative h-40 bg-zinc-950 overflow-hidden">
+<img src="{b.name}"
+onerror="this.onerror=null;this.src='https://placehold.co/400x240/18181b/f59e0b?text=Beer';"
+class="w-full h-full object-cover group-hover:scale-105 transition duration-300" />
+<div class="absolute top-2.5 left-2.5 flex gap-1.5">
+{b.na ? '<span class="bg-sky-500 text-zinc-950 text-[10px] font-bold px-2 py-0.5 rounded-full">0.0%</span>' : ''}
 </div>
 </div>
+<div class="p-4 flex-1 flex flex-col justify-between gap-3">
 <div>
-<h3 class="text-lg font-extrabold text-white">{snack.description}</p>
+<h3 class="font-bold text-zinc-100 group-hover:text-amber-400 transition leading-snug">{b.style} · {b.abv}%</p>
 </div>
-<div class="text-xs bg-zinc-900/70 border border-zinc-800/80 rounded-xl px-3 py-2 text-zinc-300">
-<span class="text-amber-400 font-semibold">К пиву:</span> {snack.id}')" class="w-full py-2.5 rounded-xl bg-zinc-900 hover:bg-amber-500 border border-zinc-700 hover:border-amber-400 text-zinc-200 hover:text-zinc-950 text-xs font-bold transition-all flex items-center justify-center gap-2">
-<i data-lucide="book-open" class="w-4 h-4"></i>
-Открыть рецепт
-</button>
+<div class="flex items-end justify-between border-t border-zinc-800 pt-2.5">
+<div>
+<div class="text-[11px] text-zinc-500">От</div>
+<div class="text-xl font-bold text-amber-400 leading-none">{b.bestStore.name}</div>
+<div>{b.avgPrice} ₽</div>
+</div>
+</div>
+</div>
 </article>
 `).join('');
-lucide.createIcons();
 }
 
-// ============================================================
-// 6. MODALS & TOAST
-// ============================================================
-function openCompareModal(beerId) {
-const list = getAggregatedBeers();
-const beer = list.find(b => b.id === beerId);
-if (!beer) return;
-
-document.getElementById('compareModalStyle').textContent = ${beer.style} • ${beer.abv} • ${beer.volume}; document.getElementById('compareModalTitle').textContent = beer.name; document.getElementById('compareModalBody').innerHTML = beer.offers.map((offer, i) =&gt;
-<div class="flex items-center justify-between gap-3 p-3.5 rounded-xl border ${i === 0 ? 'bg-amber-500/10 border-amber-500/35' : 'bg-zinc-900/80 border-zinc-800'}"&gt; &lt;div class="min-w-0"&gt; &lt;div class="flex items-center gap-2"&gt; &lt;span class="font-bold text-sm text-white truncate"&gt;${offer.storeName}</span>
-${i === 0 ?<span class="px-1.5 py-0.5 rounded bg-amber-400 text-zinc-950 text-[10px] font-black">ТОП</span>: ''} ${offer.isPromo ? <span class="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 text-[10px] font-bold"&gt;АКЦИЯ&lt;/span> : ''}
+function renderSnacks() {
+const grid = document.getElementById('snackGrid');
+grid.innerHTML = SNACKS.map(s => &lt;article onclick="openRecipeModal('${s.id}')" class="bg-zinc-900 border border-zinc-800 hover:border-amber-500/50 rounded-2xl overflow-hidden cursor-pointer transition group">
+<div class="h-36 bg-zinc-950 overflow-hidden">
+<img src="${s.img}" loading="lazy" alt="${s.title}"
+onerror="this.onerror=null;this.src='https://placehold.co/400x240/18181b/f59e0b?text=Snack';"
+class="w-full h-full object-cover group-hover:scale-105 transition duration-300" />
 </div>
-<div class="text-xs text-zinc-400 mt-0.5">${offer.address} • &lt;span class="text-amber-300"&gt;${offer.distanceKm.toFixed(2)} км</span></div>
-</div>
-<div class="flex items-center gap-3 shrink-0">
-<div class="text-lg font-black ${i === 0 ? 'text-amber-400' : 'text-zinc-100'}"&gt;${offer.price.toFixed(2)} ${state.currency}&lt;/div&gt; &lt;button onclick="closeModal('compareModal'); focusStoreOnMap('${offer.storeId}')" class="p-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-amber-400" title="Показать на карте">
-<i data-lucide="map-pin" class="w-4 h-4"></i>
-</button>
-</div>
-</div>
-`).join('');
-
-const modal = document.getElementById('compareModal');
-modal.classList.remove('hidden');
-modal.classList.add('flex');
-lucide.createIcons();
+<div class="p-4 space-y-1">
+<h3 class="font-semibold text-sm text-zinc-100 group-hover:text-amber-400 transition">${s.title}&lt;/h3&gt; &lt;p class="text-xs text-zinc-400"&gt;⏱ ${s.time} · К стилю: ${s.match}&lt;/p&gt; &lt;/div&gt; &lt;/article&gt;).join('');
 }
 
-function openRecipeModal(snackId) {
-const snack = SNACKS.find(s => s.id === snackId);
-if (!snack) return;
-
-document.getElementById('recipeModalEmoji').textContent = snack.emoji;
-document.getElementById('recipeModalTitle').textContent = snack.title;
-document.getElementById('recipeModalPairing').textContent = snack.pairing;
-document.getElementById('recipeModalMeta').innerHTML = &lt;span class="px-2 py-0.5 rounded-md bg-zinc-900 border border-zinc-700"&gt;⏱${snack.time}</span>
-<span class="px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/30 text-amber-300 font-semibold">{ing}</span></li>).join(''); document.getElementById('recipeModalSteps').innerHTML = snack.steps .map((step, i) =&gt;<li class="flex items-start gap-3"><span class="w-6 h-6 rounded-lg bg-amber-500/20 text-amber-300 border border-amber-500/30 text-xs font-black flex items-center justify-center shrink-0 mt-0.5">{step}</span></li>`).join('');
-
-const modal = document.getElementById('recipeModal');
-modal.classList.remove('hidden');
-modal.classList.add('flex');
+// ---------------- МОДАЛЬНЫЕ ОКНА ----------------
+function openModal(id) {
+const el = document.getElementById(id);
+el.classList.remove('hidden');
+el.classList.add('flex');
 }
 
 function closeModal(id) {
-const modal = document.getElementById(id);
-modal.classList.add('hidden');
-modal.classList.remove('flex');
+const el = document.getElementById(id);
+el.classList.add('hidden');
+el.classList.remove('flex');
 }
 
-let toastTimer;
-function showToast(message) {
-const toast = document.getElementById('toast');
-document.getElementById('toastText').textContent = message;
-toast.classList.remove('hidden');
-clearTimeout(toastTimer);
-toastTimer = setTimeout(() => toast.classList.add('hidden'), 3200);
+function openBeerModal(beerId) {
+const b = BEERS.find(x => x.id === beerId);
+const storesInRadius = allStores.filter(s => s.distance <= currentRadius);
+const offers = storesInRadius.map(st => {
+const p = st.prices.find(x => x.beerId === b.id);
+return { store: st, price: p ? p.price : b.basePrice };
+}).sort((a, b) => a.price - b.price);
+
+document.getElementById('beerModalContent').innerHTML = &lt;img src="${b.imgLg}" alt="${b.name}" onerror="this.onerror=null;this.src='https://placehold.co/600x320/18181b/f59e0b?text=Beer';" class="w-full h-56 object-cover" /&gt; &lt;div class="p-5 space-y-4"&gt; &lt;div&gt; &lt;h3 class="text-xl font-bold text-amber-400"&gt;${b.name}</h3>
+<p class="text-xs text-zinc-400 mt-1">${b.style} · ${b.volume} · ABV ${b.abv}% · IBU ${b.ibu} · Подача ${b.temp}&lt;/p&gt; &lt;/div&gt; &lt;p class="text-sm text-zinc-200 leading-relaxed"&gt;${b.desc}</p>
+<p class="text-xs text-zinc-400"><b>Рекомендуемые закуски:</b> `${b.pair}</p>
+
+<div class="space-y-2">
+<h4 class="text-sm font-semibold text-zinc-100">Цены в магазинах (радиус {offers.map(o => &lt;div class="flex items-center justify-between gap-2 p-3 bg-zinc-950/60 text-xs sm:text-sm"&gt; &lt;div&gt; &lt;div class="font-medium text-zinc-100"&gt;${o.store.name}</div>
+<div class="text-xs text-zinc-400">${o.store.address} · ${o.store.distance.toFixed(1)} км</div>
+</div>
+<div class="flex items-center gap-3 shrink-0">
+<span class="font-bold text-amber-400 text-base">${o.price} ₽&lt;/span&gt; &lt;button onclick="focusStoreOnMap('${o.store.id}', ${o.store.lat}, ${o.store.lng})"
+class="bg-zinc-800 hover:bg-amber-500 hover:text-zinc-950 text-zinc-200 text-xs font-medium px-2.5 py-1.5 rounded-lg transition">
+На карте
+</button>
+</div>
+</div>
+).join('')} &lt;/div&gt; &lt;/div&gt; &lt;/div&gt;;
+openModal('beerModal');
 }
 
-// ============================================================
-// 7. CONTROLS & GEOLOCATION
-// ============================================================
-function setRadius(km) {
-state.radiusKm = km;
-document.getElementById('radiusValueLabel').textContent = ${km} км`;
-document.querySelectorAll('.radius-btn').forEach(btn => {
-const active = Number(btn.dataset.radius) === km;
-btn.className = active
-? 'radius-btn py-2.5 px-3 rounded-xl text-sm font-bold border transition-all bg-amber-500 text-zinc-950 border-amber-400 shadow-amber-glow'
-: 'radius-btn py-2.5 px-3 rounded-xl text-sm font-bold border transition-all bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-zinc-100 hover:border-zinc-700';
-});
-updateMapOverlays(true);
-renderBeers();
+function openRecipeModal(snackId) {
+const s = SNACKS.find(x => x.id === snackId);
+document.getElementById('recipeModalContent').innerHTML = &lt;img src="${s.img}" alt="{s.title}</h3>
+<p class="text-xs text-zinc-400">Время приготовления: {s.match}</p>
+<ol class="list-decimal list-inside space-y-2 text-sm text-zinc-200 leading-relaxed">
+latex
+{s.steps.map(st =&gt; `<li&gt;
+
+{st}</li>).join('')} &lt;/ol&gt; &lt;/div&gt;;
+openModal('recipeModal');
 }
 
-function updateLocation(lat, lng, label, priceScale = 1.0) {
-state.userLat = lat;
-state.userLng = lng;
-state.locationName = label;
-state.priceScale = priceScale;
-document.getElementById('geoStatusText').textContent = label;
-document.getElementById('geoCoordsText').textContent = ``${lat.toFixed(4)}, ${lng.toFixed(4)};
-
-state.stores = generateStoresAround(lat, lng, priceScale);
-updateMapOverlays(true);
-renderBeers();
-}
-
-function requestGeolocation(isAuto = false) {
-const statusText = document.getElementById('geoStatusText');
+// ---------------- ГЕОЛОКАЦИЯ ----------------
+function requestGeolocation() {
+const statusEl = document.getElementById('geoStatusText');
 if (!navigator.geolocation) {
-statusText.textContent = FALLBACK_CITIES.tallinn.name;
-if (!isAuto) showToast('Геолокация не поддерживается браузером. Выберите город вручную.');
+statusEl.textContent = 'Ваш браузер не поддерживает геолокацию. Выберите город вручную.';
 return;
 }
-statusText.textContent = 'Запрашиваем GPS...';
+
+statusEl.textContent = 'Запрашиваем координаты телефона...';
 navigator.geolocation.getCurrentPosition(
 pos => {
-updateLocation(pos.coords.latitude, pos.coords.longitude, 'Ваше местоположение (GPS)', 1.0);
-showToast('Местоположение определено! Цены обновлены.');
+userLocation = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+userAccuracy = pos.coords.accuracy;
+statusEl.textContent = Местоположение определено (точность ~${Math.round(userAccuracy)} м).`;
+document.getElementById('geoBanner').classList.add('border-emerald-500/40');
+generateStores();
+updateMapObjects();
+renderBeers();
 },
-() => {
-const fallbackKey = document.getElementById('cityFallbackSelect').value;
-const city = FALLBACK_CITIES[fallbackKey];
-updateLocation(city.lat, city.lng, ``${city.name} (вручную)`, city.priceScale);
-if (!isAuto) showToast('Доступ к геолокации закрыт. Используется выбранный город.');
+err => {
+statusEl.textContent = 'Доступ к местоположению отклонён. Показан выбранный город.';
 },
-{ enableHighAccuracy: true, timeout: 7000, maximumAge: 60000 }
+{ enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
 );
 }
 
-function setFilter(filterKey, activeBtnId) {
-state.activeFilter = filterKey;
-document.querySelectorAll('.filter-pill').forEach(btn => {
-btn.className = 'filter-pill px-3.5 py-2 rounded-xl text-xs font-semibold bg-zinc-900 text-zinc-300 border border-zinc-800 hover:border-zinc-600 transition-all';
+// ---------------- ИНИЦИАЛИЗАЦИЯ СОБЫТИЙ ----------------
+function updateActiveButtons() {
+document.querySelectorAll('.radius-btn').forEach(btn => {
+const active = Number(btn.dataset.radius) === currentRadius;
+btn.className = radius-btn px-3 py-1 rounded-lg text-xs font-semibold transition${
+active ? 'bg-amber-500 text-zinc-950' : 'text-zinc-300 hover:bg-zinc-800'
+}; }); document.querySelectorAll('.filter-btn').forEach(btn =&gt; { const active = btn.dataset.filter === currentFilter; btn.className =filter-btn px-2.5 py-1.5 rounded-md font-medium transition ${ active ? 'bg-amber-500 text-zinc-950' : 'text-zinc-300 hover:bg-zinc-800' };
 });
-document.getElementById(activeBtnId).className =
-'filter-pill px-3.5 py-2 rounded-xl text-xs font-semibold bg-amber-500 text-zinc-950 border border-amber-400 transition-all';
-renderBeers();
 }
 
-// ============================================================
-// 8. BOOTSTRAP
-// ============================================================
-window.addEventListener('DOMContentLoaded', () => {
-lucide.createIcons();
-initMap();
-
-// Load initial city immediately so UI is never empty
-const defaultCity = FALLBACK_CITIES.tallinn;
-updateLocation(defaultCity.lat, defaultCity.lng, defaultCity.name, defaultCity.priceScale);
+document.addEventListener('DOMContentLoaded', () => {
+updateActiveButtons();
+generateStores();
+renderBeers();
 renderSnacks();
+initYandexMap();
+trackVisit();
 
-// Auto-request geolocation
-requestGeolocation(true);
+if (navigator.permissions && navigator.permissions.query) {
+navigator.permissions.query({ name: 'geolocation' }).then(res => {
+if (res.state === 'granted') requestGeolocation();
+}).catch(() => {});
+}
 
-// Event Listeners
 document.querySelectorAll('.radius-btn').forEach(btn => {
-btn.addEventListener('click', () => setRadius(Number(btn.dataset.radius)));
+btn.addEventListener('click', () => {
+currentRadius = Number(btn.dataset.radius);
+updateActiveButtons();
+updateMapObjects();
+renderBeers();
 });
-document.getElementById('headerLocateBtn').addEventListener('click', () => requestGeolocation(false));
-document.getElementById('recenterMapBtn').addEventListener('click', () => updateMapOverlays(true));
-document.getElementById('cityFallbackSelect').addEventListener('change', (e) => {
-const city = FALLBACK_CITIES[e.target.value];
-updateLocation(city.lat, city.lng, city.name, city.priceScale);
-showToast(Локация изменена: ${city.name});
 });
 
-document.getElementById('filterAllBtn').addEventListener('click', () => setFilter('all', 'filterAllBtn'));
-document.getElementById('filterPromoBtn').addEventListener('click', () => setFilter('promo', 'filterPromoBtn'));
-document.getElementById('filterNonAlcBtn').addEventListener('click', () => setFilter('nonalc', 'filterNonAlcBtn'));
-document.getElementById('sortSelect').addEventListener('change', (e) => {
-state.sortBy = e.target.value;
+document.querySelectorAll('.filter-btn').forEach(btn => {
+btn.addEventListener('click', () => {
+currentFilter = btn.dataset.filter;
+updateActiveButtons();
+renderBeers();
+});
+});
+
+document.getElementById('sortSelect').addEventListener('change', e => {
+currentSort = e.target.value;
 renderBeers();
 });
 
-// Modal Close Listeners
-document.getElementById('closeCompareModal').addEventListener('click', () => closeModal('compareModal'));
-document.getElementById('closeRecipeModal').addEventListener('click', () => closeModal('recipeModal'));
-['compareModal', 'recipeModal'].forEach(id => {
-document.getElementById(id).addEventListener('click', (e) => {
-if (e.target.id === id) closeModal(id);
+document.getElementById('citySelect').addEventListener('change', e => {
+const city = CITIES[e.target.value];
+userLocation = { lat: city.lat, lng: city.lng };
+userAccuracy = null;
+document.getElementById('geoStatusText').textContent = Выбран город:${city.name}.`;
+generateStores();
+updateMapObjects();
+renderBeers();
 });
+
+document.getElementById('geoBtn').addEventListener('click', requestGeolocation);
+document.getElementById('geoAllowBtn').addEventListener('click', requestGeolocation);
+document.getElementById('geoHelpBtn').addEventListener('click', () => openModal('geoHelpModal'));
+
+// Админка
+document.getElementById('openAdminBtn').addEventListener('click', () => openModal('adminModal'));
+document.getElementById('adminSubmitBtn').addEventListener('click', () => {
+const login = document.getElementById('adminLoginInput').value.trim();
+const pass = document.getElementById('adminPassInput').value.trim();
+if (login === 'admin' && pass === '210883') {
+document.getElementById('adminError').classList.add('hidden');
+document.getElementById('adminLoginView').classList.add('hidden');
+document.getElementById('adminDashboardView').classList.remove('hidden');
+renderAdminStats();
+} else {
+document.getElementById('adminError').classList.remove('hidden');
+}
+});
+
+document.getElementById('simulateUserBtn').addEventListener('click', () => trackVisit(true));
+document.getElementById('adminLogoutBtn').addEventListener('click', () => {
+document.getElementById('adminDashboardView').classList.add('hidden');
+document.getElementById('adminLoginView').classList.remove('hidden');
+document.getElementById('adminPassInput').value = '';
+});
+
+// Закрытие модалок по крестику, фону и Esc
+document.querySelectorAll('.close-modal').forEach(btn => {
+btn.addEventListener('click', () => closeModal(btn.dataset.close));
+});
+document.querySelectorAll('.modal-backdrop').forEach(backdrop => {
+backdrop.addEventListener('click', e => {
+if (e.target === backdrop) closeModal(backdrop.dataset.modal);
+});
+});
+document.addEventListener('keydown', e => {
+if (e.key === 'Escape') {
+['beerModal', 'recipeModal', 'geoHelpModal', 'adminModal'].forEach(closeModal);
+}
 });
 });
 </script>
