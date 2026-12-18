@@ -47,7 +47,7 @@ body { background-color: #09090b; color: #f4f4f5; }
 <main class="max-w-6xl mx-auto w-full px-4 py-5 space-y-6 flex-1">
 
 <!-- Баннер геолокации -->
-<div id="geoBanner" class="bg-zinc-900 border border-amber-500/30 rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+<div id="geoBanner" class="bg-zinc-900 border border-amber-500/30 rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors">
 <div class="text-sm">
 <span class="text-amber-400 font-semibold">Геолокация:</span>
 <span id="geoStatusText" class="text-zinc-300">Разрешите доступ к местоположению, чтобы найти магазины рядом с вами.</span>
@@ -56,7 +56,7 @@ body { background-color: #09090b; color: #f4f4f5; }
 <button id="geoAllowBtn" class="bg-amber-500 hover:bg-amber-400 text-zinc-950 text-xs font-semibold px-3 py-1.5 rounded-lg transition">
 Разрешить доступ
 </button>
-<button id="geoHelpBtn" class="text-xs text-zinc-400 hover:text-zinc-200 underline px-1">
+<button id="geoHelpBtn" class="text-xs text-zinc-300 hover:text-amber-400 underline px-1">
 Как включить?
 </button>
 </div>
@@ -157,8 +157,8 @@ body { background-color: #09090b; color: #f4f4f5; }
 <div id="adminLoginView" class="space-y-4">
 <h3 class="text-lg font-bold text-amber-400">Личный кабинет администратора</h3>
 <div class="space-y-2.5">
-<input id="adminLoginInput" type="text" placeholder="Логин" class="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-amber-500" />
-<input id="adminPassInput" type="password" placeholder="Пароль" class="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-amber-500" />
+<input id="adminLoginInput" type="text" placeholder="Логин" autocomplete="username" class="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-amber-500" />
+<input id="adminPassInput" type="password" placeholder="Пароль" autocomplete="current-password" class="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-amber-500" />
 </div>
 <p id="adminError" class="text-xs text-red-400 hidden">Неверный логин или пароль</p>
 <button id="adminSubmitBtn" class="w-full bg-amber-500 hover:bg-amber-400 text-zinc-950 font-semibold py-2 rounded-lg text-sm transition">
@@ -251,19 +251,47 @@ let allStores = [];
 
 let ymap = null;
 let storePlacemarks = {};
+const memoryStorage = {};
+
+// Безопасная работа с localStorage (защита от приватного режима Safari/WebView)
+function safeGetStorage(key) {
+try {
+return localStorage.getItem(key);
+} catch {
+return memoryStorage[key] || null;
+}
+}
+
+function safeSetStorage(key, value) {
+try {
+localStorage.setItem(key, value);
+} catch {
+memoryStorage[key] = value;
+}
+}
 
 // ---------------- АНАЛИТИКА И АДМИНКА ----------------
+function logRadiusChange(radius) {
+const stats = JSON.parse(safeGetStorage('pivoradar_stats') || '{}');
+const radiusLog = stats.radiusLog || [];
+radiusLog.push(radius);
+if (radiusLog.length > 50) radiusLog.shift();
+stats.radiusLog = radiusLog;
+safeSetStorage('pivoradar_stats', JSON.stringify(stats));
+renderAdminStats();
+}
+
 function trackVisit(forceNewUser = false) {
-const stats = JSON.parse(localStorage.getItem('pivoradar_stats') || '{}');
+const stats = JSON.parse(safeGetStorage('pivoradar_stats') || '{}');
 const now = new Date();
 const todayKey = now.toISOString().slice(0, 10);
 
-let visitorId = localStorage.getItem('pivoradar_visitor_id');
+let visitorId = safeGetStorage('pivoradar_visitor_id');
 const uniqueIds = new Set(stats.uniqueIds || []);
 
 if (!visitorId || forceNewUser) {
 visitorId = 'u_' + Math.random().toString(36).slice(2, 9);
-if (!forceNewUser) localStorage.setItem('pivoradar_visitor_id', visitorId);
+if (!forceNewUser) safeSetStorage('pivoradar_visitor_id', visitorId);
 }
 uniqueIds.add(visitorId);
 
@@ -290,12 +318,12 @@ todayVisits,
 radiusLog,
 recent
 };
-localStorage.setItem('pivoradar_stats', JSON.stringify(updated));
+safeSetStorage('pivoradar_stats', JSON.stringify(updated));
 renderAdminStats();
 }
 
 function renderAdminStats() {
-const stats = JSON.parse(localStorage.getItem('pivoradar_stats') || '{}');
+const stats = JSON.parse(safeGetStorage('pivoradar_stats') || '{}');
 const uniqueCount = (stats.uniqueIds || []).length;
 const avgR = stats.radiusLog && stats.radiusLog.length
 ? (stats.radiusLog.reduce((a, b) => a + b, 0) / stats.radiusLog.length).toFixed(1)
@@ -372,7 +400,7 @@ updateMapObjects();
 }
 
 function updateMapObjects() {
-if (!ymap) return;
+if (!ymap || typeof ymaps === 'undefined') return;
 
 ymap.geoObjects.removeAll();
 storePlacemarks = {};
@@ -420,20 +448,22 @@ storePlacemarks[store.id] = pm;
 ymap.geoObjects.add(pm);
 });
 
-ymap.setBounds(radiusCircle.geometry.getBounds(), {
-checkZoomRange: true,
-zoomMargin: 28
-});
+const bounds = radiusCircle.geometry.getBounds();
+if (bounds) {
+ymap.setBounds(bounds, { checkZoomRange: true, zoomMargin: 28 }).catch(() => {});
+}
 }
 
 function focusStoreOnMap(storeId, lat, lng) {
 closeModal('beerModal');
 document.getElementById('map').scrollIntoView({ behavior: 'smooth', block: 'center' });
 if (!ymap) return;
-ymap.setCenter([lat, lng], 15, { duration: 400 }).then(() => {
+ymap.setCenter([lat, lng], 15, { duration: 400 })
+.then(() => {
 const pm = storePlacemarks[storeId];
 if (pm) pm.balloon.open();
-});
+})
+.catch(() => {});
 }
 
 // ---------------- РЕНДЕР КАРТОЧЕК ----------------
@@ -441,6 +471,12 @@ function renderBeers() {
 const storesInRadius = allStores.filter(s => s.distance <= currentRadius);
 document.getElementById('statsLine').textContent =
 Найдено магазинов в радиусе ${currentRadius} км: ${storesInRadius.length};
+
+const grid = document.getElementById('beerGrid');
+if (!storesInRadius.length) {
+grid.innerHTML = <div class="col-span-full bg-zinc-900 border border-zinc-800 rounded-xl p-6 text-center text-sm text-zinc-400"&gt;В радиусе ${currentRadius} км магазинов не найдено. Попробуйте увеличить радиус до 3, 5 или 10 км.</div>`;
+return;
+}
 
 let list = BEERS.filter(b => {
 if (currentFilter === 'promo') return b.promo;
@@ -452,10 +488,8 @@ const p = st.prices.find(x => x.beerId === b.id);
 return { store: st, price: p ? p.price : b.basePrice };
 }).sort((a, b) => a.price - b.price);
 
-const best = offers[0] || { store: allStores[0], price: b.basePrice };
-const avg = offers.length
-? Math.round(offers.reduce((acc, o) => acc + o.price, 0) / offers.length)
-: b.basePrice;
+const best = offers[0];
+const avg = Math.round(offers.reduce((acc, o) => acc + o.price, 0) / offers.length);
 
 return { ...b, bestPrice: best.price, bestStore: best.store, avgPrice: avg, offers };
 });
@@ -463,12 +497,6 @@ return { ...b, bestPrice: best.price, bestStore: best.store, avgPrice: avg, offe
 if (currentSort === 'price') list.sort((a, b) => a.bestPrice - b.bestPrice);
 else if (currentSort === 'distance') list.sort((a, b) => a.bestStore.distance - b.bestStore.distance);
 else list.sort((a, b) => a.name.localeCompare(b.name, 'ru'));
-
-const grid = document.getElementById('beerGrid');
-if (!storesInRadius.length) {
-grid.innerHTML = <div class="col-span-full bg-zinc-900 border border-zinc-800 rounded-xl p-6 text-center text-sm text-zinc-400"&gt;В радиусе ${currentRadius} км магазинов не найдено. Попробуйте увеличить радиус до 5 или 10 км.</div>`;
-return;
-}
 
 grid.innerHTML = list.map(b => &lt;article onclick="openBeerModal('${b.id}')" class="bg-zinc-900 border border-zinc-800 hover:border-amber-500/60 rounded-2xl overflow-hidden cursor-pointer transition group flex flex-col">
 <div class="relative h-40 bg-zinc-950 overflow-hidden">
@@ -510,19 +538,24 @@ class="w-full h-full object-cover group-hover:scale-105 transition duration-300"
 // ---------------- МОДАЛЬНЫЕ ОКНА ----------------
 function openModal(id) {
 const el = document.getElementById(id);
+if (!el) return;
 el.classList.remove('hidden');
 el.classList.add('flex');
 }
 
 function closeModal(id) {
 const el = document.getElementById(id);
+if (!el) return;
 el.classList.add('hidden');
 el.classList.remove('flex');
 }
 
 function openBeerModal(beerId) {
 const b = BEERS.find(x => x.id === beerId);
+if (!b) return;
 const storesInRadius = allStores.filter(s => s.distance <= currentRadius);
+if (!storesInRadius.length) return;
+
 const offers = storesInRadius.map(st => {
 const p = st.prices.find(x => x.beerId === b.id);
 return { store: st, price: p ? p.price : b.basePrice };
@@ -549,6 +582,7 @@ openModal('beerModal');
 
 function openRecipeModal(snackId) {
 const s = SNACKS.find(x => x.id === snackId);
+if (!s) return;
 document.getElementById('recipeModalContent').innerHTML = &lt;img src="${s.img}" alt="{s.title}</h3>
 <p class="text-xs text-zinc-400">Время приготовления: {s.match}</p>
 <ol class="list-decimal list-inside space-y-2 text-sm text-zinc-200 leading-relaxed">
@@ -562,8 +596,11 @@ openModal('recipeModal');
 // ---------------- ГЕОЛОКАЦИЯ ----------------
 function requestGeolocation() {
 const statusEl = document.getElementById('geoStatusText');
+const bannerEl = document.getElementById('geoBanner');
 if (!navigator.geolocation) {
 statusEl.textContent = 'Ваш браузер не поддерживает геолокацию. Выберите город вручную.';
+bannerEl.classList.remove('border-emerald-500/40');
+bannerEl.classList.add('border-red-500/40');
 return;
 }
 
@@ -573,16 +610,34 @@ pos => {
 userLocation = { lat: pos.coords.latitude, lng: pos.coords.longitude };
 userAccuracy = pos.coords.accuracy;
 statusEl.textContent = Местоположение определено (точность ~${Math.round(userAccuracy)} м).`;
-document.getElementById('geoBanner').classList.add('border-emerald-500/40');
+bannerEl.classList.remove('border-red-500/40', 'border-amber-500/30');
+bannerEl.classList.add('border-emerald-500/40');
+closeModal('beerModal');
 generateStores();
 updateMapObjects();
 renderBeers();
 },
-err => {
-statusEl.textContent = 'Доступ к местоположению отклонён. Показан выбранный город.';
+() => {
+statusEl.textContent = 'Доступ к местоположению отклонён. Нажмите «Как включить?» или выберите город вручную.';
+bannerEl.classList.remove('border-emerald-500/40');
+bannerEl.classList.add('border-red-500/40');
 },
 { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
 );
+}
+
+// ---------------- АВТОРИЗАЦИЯ АДМИНА ----------------
+function handleAdminLogin() {
+const login = document.getElementById('adminLoginInput').value.trim();
+const pass = document.getElementById('adminPassInput').value.trim();
+if (login === 'admin' && pass === '210883') {
+document.getElementById('adminError').classList.add('hidden');
+document.getElementById('adminLoginView').classList.add('hidden');
+document.getElementById('adminDashboardView').classList.remove('hidden');
+renderAdminStats();
+} else {
+document.getElementById('adminError').classList.remove('hidden');
+}
 }
 
 // ---------------- ИНИЦИАЛИЗАЦИЯ СОБЫТИЙ ----------------
@@ -615,6 +670,7 @@ currentRadius = Number(btn.dataset.radius);
 updateActiveButtons();
 updateMapObjects();
 renderBeers();
+logRadiusChange(currentRadius);
 });
 });
 
@@ -633,9 +689,11 @@ renderBeers();
 
 document.getElementById('citySelect').addEventListener('change', e => {
 const city = CITIES[e.target.value];
+if (!city) return;
 userLocation = { lat: city.lat, lng: city.lng };
 userAccuracy = null;
 document.getElementById('geoStatusText').textContent = Выбран город:${city.name}.`;
+closeModal('beerModal');
 generateStores();
 updateMapObjects();
 renderBeers();
@@ -647,17 +705,12 @@ document.getElementById('geoHelpBtn').addEventListener('click', () => openModal(
 
 // Админка
 document.getElementById('openAdminBtn').addEventListener('click', () => openModal('adminModal'));
-document.getElementById('adminSubmitBtn').addEventListener('click', () => {
-const login = document.getElementById('adminLoginInput').value.trim();
-const pass = document.getElementById('adminPassInput').value.trim();
-if (login === 'admin' && pass === '210883') {
-document.getElementById('adminError').classList.add('hidden');
-document.getElementById('adminLoginView').classList.add('hidden');
-document.getElementById('adminDashboardView').classList.remove('hidden');
-renderAdminStats();
-} else {
-document.getElementById('adminError').classList.remove('hidden');
-}
+document.getElementById('adminSubmitBtn').addEventListener('click', handleAdminLogin);
+document.getElementById('adminLoginInput').addEventListener('keydown', e => {
+if (e.key === 'Enter') handleAdminLogin();
+});
+document.getElementById('adminPassInput').addEventListener('keydown', e => {
+if (e.key === 'Enter') handleAdminLogin();
 });
 
 document.getElementById('simulateUserBtn').addEventListener('click', () => trackVisit(true));
